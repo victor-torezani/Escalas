@@ -8,11 +8,30 @@
 <link rel="stylesheet" href="css/app.css" />
 </head>
 <body>
+<div id="loginWrap" class="loginwrap">
+  <div id="bootMsg" class="loginbox"><h1>Escala de Trabalho</h1><p class="muted">Carregando…</p></div>
+  <div id="loginBox" class="loginbox hidden">
+    <h1>Escala de Trabalho</h1>
+    <form id="loginForm" autocomplete="on">
+      <label class="f">E-mail<input type="email" id="loginEmail" autocomplete="username" required></label>
+      <label class="f">Senha<input type="password" id="loginPass" autocomplete="current-password" required></label>
+      <button type="submit" id="loginBtn">Entrar</button>
+      <button type="button" class="ghost" id="forgotBtn">Esqueci a senha</button>
+      <p class="small" id="loginMsg" aria-live="polite"></p>
+    </form>
+  </div>
+  <div id="noAccess" class="loginbox hidden">
+    <h1>Acesso não liberado</h1>
+    <p>O usuário <b id="noAccessEmail"></b> entrou, mas ainda não tem acesso à escala. Peça ao administrador para liberar o seu e-mail na aba Acessos.</p>
+    <button type="button" class="secondary" id="noAccessOut">Sair</button>
+  </div>
+</div>
 <div class="container">
   <header>
     <div>
       <h1>Escala de Trabalho</h1>
       <div class="muted" id="subtitle"></div>
+      <div class="userbar nuvemonly"><span id="userInfo"></span> · <span id="syncInfo" class="small muted"></span> <button type="button" class="ghost sm" id="pwdBtn">Trocar senha</button> <button type="button" class="ghost sm" id="logoutBtn">Sair</button></div>
     </div>
     <div class="row noprint">
       <label class="f">Empresa<select id="compSel"></select></label>
@@ -36,6 +55,7 @@
     <button class="tab" data-tab="cadastros">Cadastros</button>
     <button class="tab" data-tab="regras">Regras</button>
     <button class="tab" data-tab="gerar">Gerar proposta</button>
+    <button class="tab adminonly" data-tab="acessos">Acessos</button>
   </nav>
 
   <!-- ESCALA -->
@@ -180,6 +200,11 @@
   </section>
 
   <!-- REGRAS -->
+  <section id="tab-acessos" class="card hidden">
+    <div class="row" style="justify-content:space-between"><h2 style="margin:0">Acessos</h2><button id="acNew">+ Novo acesso</button></div>
+    <p class="small muted">Quem pode entrar e o que pode fazer. <b>Administrador</b>: edita tudo e libera acessos. <b>Gerente</b>: edita tudo (escala, cadastros, funcionamento, regras, propostas). <b>Consulta</b>: só vê. Para entrar, a pessoa também precisa de usuário criado no Firebase (Authentication → Usuários) com o mesmo e-mail; remover o acesso aqui corta na hora.</p>
+    <div id="acessosOut"></div>
+  </section>
   <section id="tab-regras" class="card hidden">
     <h2>Regras aplicadas e base legal</h2>
     <p class="muted small">Cada linha mostra o que a aplicação confere, o valor usado e de onde vem a regra. Os links do DOU e do STF foram montados a partir dos identificadores oficiais; se algum não abrir, busque pelo número do ato no site indicado. Conferir tudo com o advogado/contador.</p>
@@ -259,6 +284,7 @@
 
 <div id="pop" class="hidden"></div>
 <div id="modalHost"></div><div id="dlgHost"></div>
+<script src="js/config.js"></script>
 <script src="js/base.js"></script>
 <script src="js/regras.js"></script>
 <script src="js/gerador.js"></script>
@@ -266,5 +292,6 @@
 <script src="js/revisao.js"></script>
 <script src="js/telas.js"></script>
 <script src="js/main.js"></script>
+<script type="module" src="js/nuvem.js"></script>
 </body>
 </html>

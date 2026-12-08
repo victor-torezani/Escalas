@@ -11,9 +11,7 @@ service cloud.firestore {
     function temAcesso() { return logado() && exists(caminhoAcesso()); }
     function acesso() { return get(caminhoAcesso()).data; }
     function admin() { return temAcesso() && acesso().papel == 'admin'; }
-    function gerenteDe(unidade) {
-      return temAcesso() && acesso().papel == 'gerente' && acesso().unidades is list && unidade in acesso().unidades;
-    }
+    function editor() { return temAcesso() && acesso().papel in ['admin', 'gerente']; }
     function carimbo(d) { return d.atualizadoPor == email() && d.atualizadoEm == request.time; }
 
     // Quem pode entrar e com qual nível. Só o administrador cria, altera ou remove.
@@ -23,10 +21,8 @@ service cloud.firestore {
       allow create, update: if admin()
         && mail == mail.lower()
         && mail.matches('^[^@\\s]+@[^@\\s]+[.][^@\\s]+$')
-        && request.resource.data.keys().hasOnly(['papel', 'unidades', 'atualizadoPor', 'atualizadoEm'])
+        && request.resource.data.keys().hasOnly(['papel', 'atualizadoPor', 'atualizadoEm'])
         && request.resource.data.papel in ['admin', 'gerente', 'consulta']
-        && request.resource.data.unidades is list
-        && request.resource.data.unidades.size() <= 20
         && carimbo(request.resource.data)
         // o administrador não rebaixa a si mesmo (evita ficar sem ninguém para administrar)
         && (mail != email() || request.resource.data.papel == 'admin');
@@ -36,7 +32,7 @@ service cloud.firestore {
     // Empresas, unidades, turnos, posições, funcionários, funcionamento e regras.
     match /cadastro/{id} {
       allow read: if temAcesso();
-      allow create, update: if admin()
+      allow create, update: if editor()
         && id == 'principal'
         && request.resource.data.teamUnit is map
         && request.resource.data.employees is list
@@ -58,10 +54,7 @@ service cloud.firestore {
           && carimbo(d);
       }
       allow read: if temAcesso();
-      allow create: if valida(request.resource.data)
-        && (admin() || gerenteDe(request.resource.data.unitId));
-      allow update: if valida(request.resource.data)
-        && (admin() || (gerenteDe(request.resource.data.unitId) && gerenteDe(resource.data.unitId)));
+      allow create, update: if editor() && valida(request.resource.data);
       allow delete: if admin();
     }
 

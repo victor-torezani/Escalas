@@ -1,5 +1,6 @@
 // Escala de Trabalho — constantes, datas, estado e consultas
 "use strict";
+const NUVEM_ON=!!window.FIREBASE_CONFIG; // site publicado: dados no Firebase, nada da escala fica guardado no navegador
 const SEED = null; // os dados ficam fora do código (importação ou banco)
 const SCHEDULE_UPDATE = null;
 const STORAGE_KEY = "escala5x2.v3";
@@ -48,6 +49,9 @@ function parseHM(t){if(!t)return null;const [h,m]=t.split(":").map(Number);retur
 // ---------- estado ----------
 let state = load();
 const ui = {tab:"grade",team:null,viewStart:null,viewWeeks:4,sStart:null,rFrom:null,rWeeks:4};
+window.ui=ui;
+function getState(){ return state; }
+function setState(s){ state=s; }
 function clone(o){return JSON.parse(JSON.stringify(o));}
 function defaults(s){
   s.config=Object.assign({ruleStart:"2026-12-16",weekMode:"mon",maxConsecutive:5,sundayWeeks:{M:4,F:2},unknownSexAs:"F",restsPerWeek:2,preRestsPerWeek:1,use8h24:false,closedCountsAsRest:true,consecutiveOffs:"prefer",companyName:""},s.config||{});
@@ -69,6 +73,7 @@ function defaults(s){
   s.app="escala-5x2"; s.version=1; return s;
 }
 function load(){
+  if(NUVEM_ON){ try{localStorage.removeItem(STORAGE_KEY);}catch(e){} return defaults({}); }
   try{const raw=localStorage.getItem(STORAGE_KEY); if(raw) return defaults(JSON.parse(raw));}catch(e){}
   return defaults(SEED?clone(SEED):{});
 }
@@ -76,6 +81,7 @@ let saveTimer=null;
 function save(){
   if(ui.pending){ return; } // proposta em revisão: só salva ao aplicar
   state.savedAt=new Date().toISOString();
+  if(NUVEM_ON){ if(window.cloudSave) window.cloudSave(); return; }
   try{localStorage.setItem(STORAGE_KEY,JSON.stringify(state));}catch(e){console.warn(e);}
   const el=document.getElementById("savedInfo"); if(el) el.textContent="Salvo neste navegador em "+new Date().toLocaleString("pt-BR");
 }

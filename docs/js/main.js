@@ -262,4 +262,29 @@ function init(){
   try{ if(localStorage.getItem(OLD_KEY)){ const b=document.getElementById("oldBtn"); if(!b) throw 0; b.classList.remove("hidden"); b.onclick=()=>{const a=document.createElement("a");a.href=URL.createObjectURL(new Blob([localStorage.getItem(OLD_KEY)],{type:"application/json"}));a.download="escala-5x2-versao-anterior.json";a.click();}; } }catch(e){}
   render();
 }
-init();
+// ---------- permissões na tela (a permissão de verdade é verificada no servidor) ----------
+function ehAdmin(){ return !window.NUVEM || NUVEM.isAdmin(); }
+function ehEditor(){ return !window.NUVEM || NUVEM.isEditor(); }
+function podeEditarTurno(tid){ return !window.NUVEM || NUVEM.podeEditarTime(tid); }
+const SO_ADMIN="#tab-cadastros,#tab-funcionamento,#tab-regras,#importBtn,#pasteBtn,#resetBtn";
+const SO_TURNO="#grid td,#pullBtn,#lockModeBtn,#genBtn,#clearBtn,#lockBtn,#unlockBtn,#copyBtn,#tab-gerar select,#tab-gerar input";
+function bloqueio(e){
+  if(!window.NUVEM) return;
+  const t=e.target; if(!(t instanceof Element)) return;
+  let msg=null;
+  if(t.closest(SO_ADMIN)&&t.closest("button,input,select,textarea,a,label,[data-del-pos],[data-add-unit],[data-add-team],td")&&!ehEditor()) msg="Seu acesso é só de consulta.";
+  else if(t.closest(SO_TURNO)&&!podeEditarTurno(ui.team)) msg="Seu acesso é só de consulta.";
+  if(!msg) return;
+  e.preventDefault(); e.stopPropagation(); e.stopImmediatePropagation();
+  if(e.type==="click") uiAlert(msg);
+}
+for(const ev of ["click","change","input","dblclick"]) document.addEventListener(ev,bloqueio,true);
+
+let iniciou=false;
+function cloudReady(){ // chamado por nuvem.js depois do login e da primeira leitura do banco
+  if(!iniciou){ iniciou=true; init();
+  } else populateTeams();
+  invalidate(); render();
+}
+if(NUVEM_ON){ document.body.classList.add("locked","nuvem"); } else init();
+

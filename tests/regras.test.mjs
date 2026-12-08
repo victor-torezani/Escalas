@@ -56,7 +56,7 @@ test("usuário logado mas sem acesso liberado não lê nada", async () => {
   await assertFails(getDoc(doc(db, "acessos/admin@teste.com")));
 });
 test("usuário sem acesso não consegue se dar acesso", async () => {
-  await assertFails(setDoc(doc(como("estranho@teste.com"), "acessos/estranho@teste.com"), { papel: "admin", unidades: [], atualizadoPor: "estranho@teste.com", atualizadoEm: serverTimestamp() }));
+  await assertFails(setDoc(doc(como("estranho@teste.com"), "acessos/estranho@teste.com"), { papel: "admin", atualizadoPor: "estranho@teste.com", atualizadoEm: serverTimestamp() }));
 });
 
 // ---- consulta ----
@@ -77,32 +77,34 @@ test("consulta lê só o próprio acesso e não lista os outros", async () => {
   await assertFails(getDocs(collection(db, "acessos")));
 });
 test("consulta não se promove a administrador", async () => {
-  await assertFails(setDoc(doc(como("consulta@teste.com"), "acessos/consulta@teste.com"), { papel: "admin", unidades: [], atualizadoPor: "consulta@teste.com", atualizadoEm: serverTimestamp() }));
+  await assertFails(setDoc(doc(como("consulta@teste.com"), "acessos/consulta@teste.com"), { papel: "admin", atualizadoPor: "consulta@teste.com", atualizadoEm: serverTimestamp() }));
 });
 
-// ---- gerente ----
-test("gerente grava a escala da própria unidade", async () => {
-  await assertSucceeds(setDoc(doc(como("gerente.a@teste.com"), "escala/a-dia__2027-01"), escala("gerente.a@teste.com")));
-  await assertSucceeds(setDoc(doc(como("gerente.a@teste.com"), "escala/a-dia__2027-02"), escala("gerente.a@teste.com", "a-dia", UA, "2027-02")));
-});
-test("gerente não grava a escala de outra unidade", async () => {
-  await assertFails(setDoc(doc(como("gerente.a@teste.com"), "escala/b-dia__2027-01"), escala("gerente.a@teste.com", "b-dia", UB)));
-});
-test("gerente não engana a unidade (turno de B marcado como A)", async () => {
-  await assertFails(setDoc(doc(como("gerente.a@teste.com"), "escala/b-dia__2027-01"), escala("gerente.a@teste.com", "b-dia", UA)));
-  await assertFails(setDoc(doc(como("gerente.a@teste.com"), "escala/b-dia__2027-03"), escala("gerente.a@teste.com", "b-dia", UA, "2027-03")));
-});
-test("gerente não grava em documento com nome diferente do turno/mês", async () => {
-  await assertFails(setDoc(doc(como("gerente.a@teste.com"), "escala/b-dia__2027-01"), escala("gerente.a@teste.com")));
-});
-test("gerente não altera cadastro nem acessos e não apaga escala", async () => {
+// ---- gerente (edita tudo, menos os acessos) ----
+test("gerente grava a escala de qualquer unidade e o cadastro", async () => {
   const db = como("gerente.a@teste.com");
-  await assertFails(setDoc(doc(db, "cadastro/principal"), { ...cadastro(), atualizadoPor: "gerente.a@teste.com", atualizadoEm: serverTimestamp() }));
-  await assertFails(setDoc(doc(db, "acessos/gerente.a@teste.com"), { papel: "gerente", unidades: [UA, UB], atualizadoPor: "gerente.a@teste.com", atualizadoEm: serverTimestamp() }));
+  await assertSucceeds(setDoc(doc(db, "escala/a-dia__2027-01"), escala("gerente.a@teste.com")));
+  await assertSucceeds(setDoc(doc(db, "escala/b-dia__2027-02"), escala("gerente.a@teste.com", "b-dia", UB, "2027-02")));
+  await assertSucceeds(setDoc(doc(db, "cadastro/principal"), { ...cadastro(), atualizadoPor: "gerente.a@teste.com", atualizadoEm: serverTimestamp() }));
+});
+test("gerente não grava escala com unidade trocada nem com nome de documento errado", async () => {
+  const db = como("gerente.a@teste.com");
+  await assertFails(setDoc(doc(db, "escala/b-dia__2027-01"), escala("gerente.a@teste.com", "b-dia", UA)));
+  await assertFails(setDoc(doc(db, "escala/b-dia__2027-01"), escala("gerente.a@teste.com")));
+});
+test("gerente não mexe em acessos e não apaga escala", async () => {
+  const db = como("gerente.a@teste.com");
+  await assertFails(getDocs(collection(db, "acessos")));
+  await assertFails(setDoc(doc(db, "acessos/gerente.a@teste.com"), { papel: "admin", atualizadoPor: "gerente.a@teste.com", atualizadoEm: serverTimestamp() }));
+  await assertFails(setDoc(doc(db, "acessos/outro@teste.com"), { papel: "gerente", atualizadoPor: "gerente.a@teste.com", atualizadoEm: serverTimestamp() }));
+  await assertFails(deleteDoc(doc(db, "acessos/consulta@teste.com")));
   await assertFails(deleteDoc(doc(db, "escala/a-dia__2027-01")));
 });
 
 // ---- validação dos dados gravados ----
+test("acesso com campo antigo/extra (unidades) é rejeitado", async () => {
+  await assertFails(setDoc(doc(como("admin@teste.com"), "acessos/y@teste.com"), { papel: "gerente", unidades: [UA], atualizadoPor: "admin@teste.com", atualizadoEm: serverTimestamp() }));
+});
 test("rejeita escala com autor falso, campo extra, mês inválido ou dias demais", async () => {
   const db = como("gerente.a@teste.com");
   await assertFails(setDoc(doc(db, "escala/a-dia__2027-01"), escala("admin@teste.com")));
@@ -126,19 +128,19 @@ test("administrador grava cadastro e escala de qualquer unidade", async () => {
 test("administrador gerencia acessos", async () => {
   const db = como("admin@teste.com");
   await assertSucceeds(getDocs(collection(db, "acessos")));
-  await assertSucceeds(setDoc(doc(db, "acessos/novo@teste.com"), { papel: "gerente", unidades: [UB], atualizadoPor: "admin@teste.com", atualizadoEm: serverTimestamp() }));
+  await assertSucceeds(setDoc(doc(db, "acessos/novo@teste.com"), { papel: "gerente", atualizadoPor: "admin@teste.com", atualizadoEm: serverTimestamp() }));
   await assertSucceeds(deleteDoc(doc(db, "acessos/consulta@teste.com")));
 });
 test("acesso: rejeita papel inválido, e-mail com maiúsculas e campos extras", async () => {
   const db = como("admin@teste.com");
-  const ok = { papel: "consulta", unidades: [], atualizadoPor: "admin@teste.com", atualizadoEm: serverTimestamp() };
+  const ok = { papel: "consulta", atualizadoPor: "admin@teste.com", atualizadoEm: serverTimestamp() };
   await assertFails(setDoc(doc(db, "acessos/x@teste.com"), { ...ok, papel: "dono" }));
   await assertFails(setDoc(doc(db, "acessos/Maiuscula@teste.com"), ok));
   await assertFails(setDoc(doc(db, "acessos/x@teste.com"), { ...ok, extra: true }));
 });
 test("administrador não rebaixa nem remove o próprio acesso", async () => {
   const db = como("admin@teste.com");
-  await assertFails(setDoc(doc(db, "acessos/admin@teste.com"), { papel: "consulta", unidades: [], atualizadoPor: "admin@teste.com", atualizadoEm: serverTimestamp() }));
+  await assertFails(setDoc(doc(db, "acessos/admin@teste.com"), { papel: "consulta", atualizadoPor: "admin@teste.com", atualizadoEm: serverTimestamp() }));
   await assertFails(deleteDoc(doc(db, "acessos/admin@teste.com")));
 });
 

@@ -285,7 +285,7 @@ function renderRules(){
   const set=(id,v)=>document.getElementById(id).value=v;
   set("cStart",c.ruleStart);set("cWeekMode",c.weekMode);set("cRests",c.restsPerWeek);set("cPreRests",c.preRestsPerWeek);set("cMaxConsec",c.maxConsecutive);
   set("cSunM",c.sundayWeeks.M);set("cSunF",c.sundayWeeks.F);set("cUnk",c.unknownSexAs);set("cConsec",c.consecutiveOffs);set("cClosedRest",c.closedCountsAsRest?"1":"0");set("c8h24",c.use8h24?"1":"0");
-  if(document.getElementById("savedInfo")) document.getElementById("savedInfo").textContent=state.savedAt?"Último salvamento neste navegador: "+new Date(state.savedAt).toLocaleString("pt-BR"):"";
+  if(document.getElementById("savedInfo")) document.getElementById("savedInfo").textContent=NUVEM_ON?"Os dados ficam no banco de dados (Firebase), compartilhados entre os usuários.":state.savedAt?"Último salvamento neste navegador: "+new Date(state.savedAt).toLocaleString("pt-BR"):"";
 }
 
 // ---------- popover de célula ----------

@@ -1,0 +1,242 @@
+// Escala de Trabalho — login (Firebase Authentication) e dados compartilhados (Cloud Firestore).
+// Organização no banco:
+//   acessos/{email}            papel: "admin" (tudo + acessos) | "gerente" (edita tudo) | "consulta" (só vê)
+//   cadastro/principal         empresas, unidades, turnos, posições, funcionários, funcionamento, regras
+//   escala/{turno}__{AAAA-MM}  escala de um turno num mês (os dias de cada funcionário do turno)
+// As permissões valem no servidor (firestore.rules); a tela só evita que a pessoa tente o que não pode.
+import { initializeApp } from "https://www.gstatic.com/firebasejs/13.4.0/firebase-app.js";
+import { getAuth, onAuthStateChanged, signInWithEmailAndPassword, signOut, sendPasswordResetEmail, updatePassword,
+  reauthenticateWithCredential, EmailAuthProvider, connectAuthEmulator } from "https://www.gstatic.com/firebasejs/13.4.0/firebase-auth.js";
+import { getFirestore, doc, setDoc, deleteDoc, collection, onSnapshot, connectFirestoreEmulator,
+  serverTimestamp } from "https://www.gstatic.com/firebasejs/13.4.0/firebase-firestore.js";
+
+const app = initializeApp(window.FIREBASE_CONFIG);
+const auth = getAuth(app);
+const db = getFirestore(app);
+const local = ["localhost", "127.0.0.1"].includes(location.hostname);
+if (local && new URLSearchParams(location.search).has("emulador")) { // só para testes no computador
+  connectAuthEmulator(auth, "http://127.0.0.1:9099", { disableWarnings: true });
+  connectFirestoreEmulator(db, "127.0.0.1", 8080);
+}
+
+const $ = id => document.getElementById(id);
+const PAPEL = { admin: "Administrador", gerente: "Gerente", consulta: "Consulta" };
+let EMAIL = null, ACESSO = null, started = false, unsubs = [];
+let remoteCad = null, remoteEsc = new Map(), gotCad = false, gotEsc = false, remotePending = false;
+const synced = new Map(), syncedData = new Map(); // conteúdo já gravado/recebido por documento
+
+// ---------- utilidades ----------
+const stable = v => JSON.stringify(v, (k, x) => x && typeof x === "object" && !Array.isArray(x) ? Object.keys(x).sort().reduce((o, kk) => (o[kk] = x[kk], o), {}) : x);
+const strip = d => { const { atualizadoPor, atualizadoEm, ...c } = d || {}; return c; };
+const clone = v => JSON.parse(JSON.stringify(v));
+const okEmail = s => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(s);
+
+function splitState(s) {
+  const { schedule, savedAt, ...rest } = s;
+  const cad = clone(rest);
+  cad.teamUnit = Object.fromEntries((s.teams || []).map(t => [t.id, t.unitId || ""]));
+  const empTeam = Object.fromEntries((s.employees || []).map(e => [e.id, e.teamId]));
+  const esc = {};
+  for (const [d, day] of Object.entries(schedule || {})) for (const [eid, en] of Object.entries(day || {})) {
+    const tid = empTeam[eid]; if (!tid || !en) continue;
+    const id = tid + "__" + d.slice(0, 7);
+    const o = (esc[id] ||= { teamId: tid, unitId: cad.teamUnit[tid] || "", mes: d.slice(0, 7), dias: {} });
+    (o.dias[d] ||= {})[eid] = clone(en);
+  }
+  return { cad, esc };
+}
+function buildState() {
+  const s = remoteCad ? clone(strip(remoteCad)) : {};
+  delete s.teamUnit; s.schedule = {};
+  for (const d of remoteEsc.values()) for (const [day, m] of Object.entries(d.dias || {})) Object.assign((s.schedule[day] ||= {}), m);
+  return window.defaults(s);
+}
+function baseline() { // o que está na tela passa a ser a referência do que já está no banco
+  const { cad, esc } = splitState(window.getState());
+  synced.clear(); syncedData.clear();
+  if (remoteCad) { synced.set("cadastro/principal", stable(cad)); syncedData.set("cadastro/principal", cad); }
+  for (const [id, d] of remoteEsc) { const k = "escala/" + id; const mine = esc[id] || { teamId: d.teamId, unitId: d.unitId, mes: d.mes, dias: {} }; synced.set(k, stable(mine)); syncedData.set(k, mine); }
+}
+
+// ---------- permissões (espelho das regras do servidor) ----------
+const isAdmin = () => ACESSO?.papel === "admin";
+const isEditor = () => ACESSO?.papel === "admin" || ACESSO?.papel === "gerente";
+function podeGravar(key) { return (key === "cadastro/principal" || key.startsWith("escala/")) && isEditor(); }
+window.NUVEM = {
+  ativo: true,
+  email: () => EMAIL,
+  papel: () => ACESSO?.papel || null,
+  isAdmin,
+  isEditor,
+  podeEditarTime: () => isEditor(),
+};
+
+// ---------- gravação ----------
+let saving = 0;
+function status(txt, cls) { const el = $("syncInfo"); if (el) { el.textContent = txt; el.className = "small " + (cls || "muted"); } }
+window.cloudSave = function () {
+  if (!started) return;
+  const { cad, esc } = splitState(window.getState());
+  const want = new Map([["cadastro/principal", cad]]);
+  for (const [id, o] of Object.entries(esc)) want.set("escala/" + id, o);
+  for (const [k, d] of syncedData) if (k.startsWith("escala/") && !want.has(k)) want.set(k, { teamId: d.teamId, unitId: d.unitId, mes: d.mes, dias: {} });
+  const denied = [], jobs = [];
+  for (const [k, d] of want) {
+    const js = stable(d); if (js === synced.get(k)) continue;
+    if (k === "cadastro/principal" && !remoteCad && !isEditor()) continue;
+    if (!podeGravar(k)) { denied.push(k); continue; }
+    synced.set(k, js); syncedData.set(k, d);
+    jobs.push(setDoc(doc(db, k), { ...d, atualizadoPor: EMAIL, atualizadoEm: serverTimestamp() }).catch(err => { synced.delete(k); throw Object.assign(err, { key: k }); }));
+  }
+  if (denied.length) {
+    const nomes = denied.map(k => k === "cadastro/principal" ? "cadastros, funcionamento e regras" : "escala de " + (window.teamLabel((window.getState().teams || []).find(t => t.id === syncedData.get(k)?.teamId || k.slice(7).split("__")[0])) || k.slice(7)));
+    window.setState(buildState()); baseline(); window.invalidate(); window.render();
+    window.uiAlert("Você não tem permissão para alterar: " + [...new Set(nomes)].join("; ") + ".\nA alteração foi desfeita.");
+  }
+  if (!jobs.length) return;
+  saving++; status("Salvando…");
+  Promise.all(jobs).then(() => { if (--saving === 0) status("Salvo às " + new Date().toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" }), "ok"); })
+    .catch(err => { saving = 0; status("Erro ao salvar", "err");
+      window.uiAlert("Não consegui salvar no banco (" + (err.code || err.message) + ").\nA tela vai voltar para o que está salvo.");
+      window.setState(buildState()); baseline(); window.invalidate(); window.render(); });
+};
+
+// ---------- recebimento (tempo real) ----------
+function onRemoteChange() {
+  if (!gotCad || !gotEsc) return;
+  if (!started) { started = true; window.setState(buildState()); baseline(); window.cloudReady(); afterStart(); return; }
+  if (window.ui?.pending) { remotePending = true; status("Há alterações de outra pessoa; aparecem após aplicar ou descartar a proposta", "warn"); return; }
+  window.setState(buildState()); baseline(); window.invalidate(); window.render(); renderAcessos();
+}
+window.cloudAfterReview = () => { if (remotePending) { remotePending = false; window.setState(buildState()); baseline(); window.invalidate(); window.render(); status("Atualizado com alterações de outra pessoa", "ok"); } };
+function listen() {
+  unsubs.push(onSnapshot(doc(db, "cadastro/principal"), snap => {
+    const d = snap.exists() ? snap.data() : null; const js = d ? stable(strip(d)) : null;
+    remoteCad = d; const first = !gotCad; gotCad = true;
+    if (first || js !== synced.get("cadastro/principal")) onRemoteChange();
+  }, falhaLeitura));
+  unsubs.push(onSnapshot(collection(db, "escala"), qs => {
+    let changed = !gotEsc;
+    for (const ch of qs.docChanges()) {
+      const id = ch.doc.id, k = "escala/" + id;
+      if (ch.type === "removed") { remoteEsc.delete(id); changed = true; continue; }
+      const d = ch.doc.data(); remoteEsc.set(id, d);
+      if (stable(strip(d)) !== synced.get(k)) changed = true;
+    }
+    gotEsc = true; if (changed) onRemoteChange();
+  }, falhaLeitura));
+}
+function falhaLeitura(err) { console.warn(err); if (err.code === "permission-denied") semAcesso(); else status("Sem conexão com o banco (" + err.code + ")", "err"); }
+
+// ---------- tela de login ----------
+function showLogin(msg) {
+  document.body.classList.add("locked"); $("loginBox").classList.remove("hidden"); $("noAccess").classList.add("hidden");
+  $("loginMsg").textContent = msg || ""; $("loginPass").value = "";
+}
+function semAcesso() {
+  document.body.classList.add("locked"); $("loginBox").classList.add("hidden"); $("noAccess").classList.remove("hidden");
+  $("noAccessEmail").textContent = EMAIL || "";
+}
+function stop() { unsubs.forEach(u => { try { u(); } catch (e) {} }); unsubs = []; remoteCad = null; remoteEsc = new Map(); gotCad = gotEsc = false; started = false; synced.clear(); syncedData.clear(); }
+
+$("loginForm").addEventListener("submit", async e => {
+  e.preventDefault(); const em = $("loginEmail").value.trim(), pw = $("loginPass").value;
+  if (!okEmail(em) || !pw) { $("loginMsg").textContent = "Informe e-mail e senha."; return; }
+  $("loginBtn").disabled = true; $("loginMsg").textContent = "Entrando…";
+  try { await signInWithEmailAndPassword(auth, em, pw); }
+  catch (err) { $("loginMsg").textContent = err.code === "auth/too-many-requests" ? "Muitas tentativas. Aguarde alguns minutos e tente de novo." : err.code === "auth/network-request-failed" ? "Sem conexão com a internet." : "E-mail ou senha incorretos."; }
+  finally { $("loginBtn").disabled = false; }
+});
+$("forgotBtn").addEventListener("click", async () => {
+  const em = $("loginEmail").value.trim(); if (!okEmail(em)) { $("loginMsg").textContent = "Digite o seu e-mail acima e clique de novo em \"Esqueci a senha\"."; return; }
+  try { await sendPasswordResetEmail(auth, em); } catch (e) { /* a resposta é a mesma para não revelar quem tem cadastro */ }
+  $("loginMsg").textContent = "Se esse e-mail tiver acesso, chega em instantes um link para criar uma nova senha (confira o spam).";
+});
+$("noAccessOut").addEventListener("click", () => signOut(auth));
+
+onAuthStateChanged(auth, user => {
+  stop();
+  if (!user) { EMAIL = null; ACESSO = null; window.setState(window.defaults({})); if (window.ui) window.ui.pending = null; showLogin(); return; }
+  EMAIL = (user.email || "").toLowerCase();
+  status("Conectando…");
+  unsubs.push(onSnapshot(doc(db, "acessos", EMAIL), snap => {
+    if (!snap.exists()) { ACESSO = null; stop(); semAcesso(); return; }
+    const prev = ACESSO?.papel; ACESSO = snap.data();
+    applyRole();
+    if (!unsubs.length || unsubs.length === 1) listen();
+    else if (prev !== ACESSO.papel) { window.render(); renderAcessos(); }
+  }, err => { console.warn(err); semAcesso(); }));
+});
+
+// ---------- depois de entrar ----------
+function applyRole() {
+  document.body.classList.remove("papel-admin", "papel-gerente", "papel-consulta");
+  document.body.classList.add("papel-" + (ACESSO?.papel || "consulta"));
+  $("userInfo").textContent = EMAIL + " · " + (PAPEL[ACESSO?.papel] || "?");
+}
+function afterStart() {
+  document.body.classList.remove("locked"); $("loginBox").classList.add("hidden"); $("noAccess").classList.add("hidden");
+  applyRole(); status("Conectado", "ok"); renderAcessos();
+  if (!remoteCad && isAdmin()) window.uiAlert("O banco de dados ainda está vazio.\nUse \"Importar JSON\" com o arquivo exportado da escala para carregar os dados (uma vez só).");
+}
+$("logoutBtn").addEventListener("click", async () => {
+  if (window.ui?.pending && !(await window.uiConfirm("Há uma proposta em revisão que não foi aplicada. Sair mesmo assim?"))) return;
+  await signOut(auth); location.reload();
+});
+$("pwdBtn").addEventListener("click", () => {
+  const host = $("modalHost");
+  host.innerHTML = `<div class="modal-bg"><div class="modal" style="max-width:420px"><h2>Trocar senha</h2>
+    <form id="pwdForm"><label class="f">Senha atual<input type="password" id="pwOld" autocomplete="current-password" required></label>
+    <label class="f" style="margin-top:8px">Nova senha (mínimo 8 caracteres)<input type="password" id="pwNew" autocomplete="new-password" minlength="8" required></label>
+    <label class="f" style="margin-top:8px">Repita a nova senha<input type="password" id="pwNew2" autocomplete="new-password" minlength="8" required></label>
+    <p class="small" id="pwMsg" style="min-height:1.2em"></p>
+    <div class="row"><span class="spacer"></span><button type="button" class="secondary" id="pwCancel">Cancelar</button><button type="submit">Salvar</button></div></form></div></div>`;
+  host.querySelector("#pwCancel").onclick = () => host.innerHTML = "";
+  host.querySelector("#pwdForm").onsubmit = async e => {
+    e.preventDefault(); const m = host.querySelector("#pwMsg"); const a = host.querySelector("#pwNew").value;
+    if (a.length < 8) { m.textContent = "A nova senha precisa ter pelo menos 8 caracteres."; return; }
+    if (a !== host.querySelector("#pwNew2").value) { m.textContent = "As duas senhas novas não são iguais."; return; }
+    try { await reauthenticateWithCredential(auth.currentUser, EmailAuthProvider.credential(auth.currentUser.email, host.querySelector("#pwOld").value));
+      await updatePassword(auth.currentUser, a); host.innerHTML = ""; window.uiAlert("Senha alterada."); }
+    catch (err) { m.textContent = err.code === "auth/too-many-requests" ? "Muitas tentativas. Aguarde alguns minutos." : err.code === "auth/weak-password" ? "Senha fraca: use uma mais longa." : "Senha atual incorreta."; }
+  };
+});
+
+// ---------- aba Acessos (só administrador) ----------
+let acessos = new Map(), unsubAc = null;
+function renderAcessos() {
+  const box = $("acessosOut"); if (!box) return;
+  if (!isAdmin()) { if (unsubAc) { unsubAc(); unsubAc = null; } box.innerHTML = ""; return; }
+  if (!unsubAc) { unsubAc = onSnapshot(collection(db, "acessos"), qs => { acessos = new Map(qs.docs.map(d => [d.id, d.data()])); renderAcessos(); }, e => console.warn(e)); unsubs.push(() => { unsubAc && unsubAc(); unsubAc = null; }); }
+  const esc = window.esc, DESC = { admin: "edita tudo e libera acessos", gerente: "edita tudo", consulta: "só vê" };
+  const rows = [...acessos.entries()].sort((a, b) => a[0].localeCompare(b[0])).map(([em, a]) => `<tr><td>${esc(em)}</td><td>${esc(PAPEL[a.papel] || a.papel)}</td><td class="small muted">${esc(DESC[a.papel] || "")}</td>
+    <td class="r">${em === EMAIL ? '<span class="small muted">você</span>' : `<button class="ghost sm" data-ac-edit="${esc(em)}">Editar</button> <button class="ghost sm" data-ac-del="${esc(em)}" style="color:var(--danger)">Remover</button>`}</td></tr>`).join("");
+  box.innerHTML = `<table class="list"><thead><tr><th>E-mail</th><th>Nível</th><th>Pode</th><th></th></tr></thead><tbody>${rows || '<tr><td colspan="4" class="muted">Nenhum acesso cadastrado.</td></tr>'}</tbody></table>`;
+}
+function acessoForm(em) {
+  const a = em ? acessos.get(em) : { papel: "gerente" }; const esc = window.esc;
+  const host = $("modalHost");
+  host.innerHTML = `<div class="modal-bg"><div class="modal" style="max-width:480px"><h2>${em ? "Editar acesso" : "Novo acesso"}</h2>
+    <form id="acForm"><label class="f">E-mail<input type="email" id="acEmail" value="${esc(em || "")}" ${em ? "readonly" : ""} required></label>
+    <label class="f" style="margin-top:8px">Nível<select id="acPapel"><option value="gerente">Gerente (edita tudo)</option><option value="consulta">Consulta (só vê)</option><option value="admin">Administrador (edita tudo e libera acessos)</option></select></label>
+    <p class="small muted" style="margin-top:8px">A pessoa também precisa ter usuário criado no Firebase (Authentication → Usuários) com este mesmo e-mail.</p>
+    <p class="small" id="acMsg" style="color:var(--danger);min-height:1.2em"></p>
+    <div class="row"><span class="spacer"></span><button type="button" class="secondary" id="acCancel">Cancelar</button><button type="submit">Salvar</button></div></form></div></div>`;
+  const $$ = s => host.querySelector(s);
+  $$("#acPapel").value = a.papel;
+  $$("#acCancel").onclick = () => host.innerHTML = "";
+  $$("#acForm").onsubmit = async e => {
+    e.preventDefault(); const mail = $$("#acEmail").value.trim().toLowerCase(), papel = $$("#acPapel").value;
+    if (!okEmail(mail)) { $$("#acMsg").textContent = "E-mail inválido."; return; }
+    try { await setDoc(doc(db, "acessos", mail), { papel, atualizadoPor: EMAIL, atualizadoEm: serverTimestamp() }); host.innerHTML = ""; }
+    catch (err) { $$("#acMsg").textContent = "Não foi possível salvar (" + err.code + ")."; }
+  };
+}
+document.addEventListener("click", async e => {
+  if (e.target.closest("#acNew")) { acessoForm(null); return; }
+  const ed = e.target.closest("[data-ac-edit]"); if (ed) { acessoForm(ed.dataset.acEdit); return; }
+  const dl = e.target.closest("[data-ac-del]"); if (dl) {
+    if (!(await window.uiConfirm("Remover o acesso de " + dl.dataset.acDel + "?\nA pessoa perde o acesso na hora, mesmo que continue logada."))) return;
+    try { await deleteDoc(doc(db, "acessos", dl.dataset.acDel)); } catch (err) { window.uiAlert("Não foi possível remover (" + err.code + ")."); }
+  }
+});

@@ -66,7 +66,7 @@ function init(){
   applyScheduleUpdate();
   enhanceDates(document);
   ui.team=state.teams[0].id;
-  const t=todayIso(); ui.viewStart=addDays(weekStartOf(t<C().ruleStart?C().ruleStart:t),-7);
+  ui.viewStart=weekStartOf(todayIso()); // ao abrir/recarregar: semana atual; trocar de aba mantém o período
   populateTeams();
   document.getElementById("teamSel").onchange=e=>{ui.team=e.target.value;populateTeams();invalidate();render();if(ui.diagOpen)refreshDiag("turno alterado");};
   document.getElementById("unitSel").onchange=e=>{const t=state.teams.find(x=>x.unitId===e.target.value); if(!t){uiAlert("Esta unidade ainda não tem turno. Crie em Cadastros.");populateTeams();return;} ui.team=t.id;populateTeams();invalidate();render();};
@@ -78,7 +78,7 @@ function init(){
     document.querySelectorAll("section[id^=tab-]").forEach(s=>s.classList.toggle("hidden",s.id!=="tab-config")); closePop(); render(); };
   document.getElementById("prevBtn").onclick=()=>{ui.viewStart=addDays(ui.viewStart,-7);render();};
   document.getElementById("nextBtn").onclick=()=>{ui.viewStart=addDays(ui.viewStart,7);render();};
-  document.getElementById("viewStart").onchange=e=>{if(e.target.value){ui.viewStart=e.target.value;render();}};
+  document.getElementById("viewStart").onchange=e=>{if(e.target.value){ui.viewStart=weekStartOf(e.target.value);render();}};
   document.getElementById("viewWeeks").onchange=e=>{ui.viewWeeks=+e.target.value;render();};
   document.getElementById("showInactive").onchange=render; document.getElementById("showCoverage").onchange=render;
   document.getElementById("pullBtn").onclick=pullEmployee;
@@ -112,12 +112,7 @@ function init(){
   });
   document.addEventListener("mousedown",e=>{if(popCtx&&!e.target.closest("#pop")&&!e.target.closest("td.c"))closePop();});
   // setor
-  document.getElementById("sPrev").onclick=()=>{ui.sStart=addDays(ui.sStart,-7);render();};
-  document.getElementById("sNext").onclick=()=>{ui.sStart=addDays(ui.sStart,7);render();};
-  document.getElementById("sStart").onchange=e=>{if(e.target.value){ui.sStart=e.target.value;render();}};
   // resumo
-  document.getElementById("rFrom").onchange=e=>{if(e.target.value){ui.rFrom=e.target.value;render();}};
-  document.getElementById("rWeeks").onchange=e=>{ui.rWeeks=+e.target.value;render();};
   document.body.addEventListener("click",async e=>{
     const a=e.target.closest("[data-alert-emp]"); if(a){e.preventDefault();ui.tab="alertas";document.querySelector('.tab[data-tab="alertas"]').click();document.getElementById("aEmp").value=a.dataset.alertEmp;renderAlerts();return;}
     const g=e.target.closest("[data-goto]"); if(g){e.preventDefault();ui.viewStart=addDays(weekStartOf(g.dataset.goto),0);document.querySelector('.tab[data-tab="grade"]').click();return;}
@@ -139,7 +134,7 @@ function init(){
       if(!(await uiConfirm("Copiar as posições e a demanda de "+teamLabel(team())+" para "+teamLabel(state.teams.find(x=>x.id===to))+"?")))return;
       for(const p of teamPositions(from)) if(!teamPositions(to).some(q=>q.name===p.name)) state.positions.push(Object.assign(clone(p),{id:uid("p"),teamId:to})); changed(); return;}
   });
-  document.getElementById("aEmp").onchange=renderAlerts; document.getElementById("aSev").onchange=renderAlerts; document.getElementById("aScope").onchange=renderAlerts;
+  document.getElementById("aEmp").onchange=renderAlerts; document.getElementById("aSev").onchange=renderAlerts; 
   // cadastros
   document.getElementById("addEmpBtn").onclick=()=>editEmployee(null);
   document.getElementById("addPosBtn").onclick=()=>{state.positions.push({id:uid("p"),teamId:team().id,name:"Nova posição",short:"NOV",color:"#607d8b",demand:[0,0,0,0,0,0,0]});changed();};

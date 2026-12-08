@@ -48,7 +48,7 @@ function parseHM(t){if(!t)return null;const [h,m]=t.split(":").map(Number);retur
 
 // ---------- estado ----------
 let state = load();
-const ui = {tab:"grade",team:null,viewStart:null,viewWeeks:4,sStart:null,rFrom:null,rWeeks:4};
+const ui = {tab:"grade",team:null,viewStart:null,viewWeeks:4}; // viewStart/viewWeeks: período em análise, comum a Escala, Por setor, Funcionários e Alertas
 window.ui=ui;
 function getState(){ return state; }
 function setState(s){ state=s; }

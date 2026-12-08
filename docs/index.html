@@ -53,14 +53,18 @@
     <button class="tab" data-tab="regras">Regras</button>
     <button class="tab" data-tab="gerar">Gerar proposta</button>
   </nav>
+  <div class="row noprint periodbar" id="periodBar">
+    <b class="small">Período em análise</b>
+    <button class="secondary sm" id="prevBtn">← Semana</button>
+    <label class="f">A partir de<input type="date" id="viewStart" /></label>
+    <label class="f">Semanas<select id="viewWeeks"><option>1</option><option>2</option><option>3</option><option selected>4</option><option>5</option><option>6</option><option>8</option></select></label>
+    <button class="secondary sm" id="nextBtn">Semana →</button>
+    <span class="small muted" id="periodInfo"></span>
+  </div>
 
   <!-- ESCALA -->
   <section id="tab-grade" class="card">
     <div class="row noprint" style="margin-bottom:10px">
-      <button class="secondary sm" id="prevBtn">← Semana</button>
-      <label class="f">A partir de<input type="date" id="viewStart" /></label>
-      <label class="f">Semanas<select id="viewWeeks"><option>1</option><option>2</option><option>3</option><option selected>4</option><option>5</option><option>6</option><option>8</option></select></label>
-      <button class="secondary sm" id="nextBtn">Semana →</button>
       <button class="secondary sm" id="pullBtn" title="Trazer, em caso excepcional, um funcionário de outro turno ou unidade">+ Puxar de outro turno</button>
       <button class="secondary sm" id="lockModeBtn" title="Liga/desliga: cada clique trava ou destrava a célula (atalho: Shift+clique)">🔒 Travar células: não</button>
       <label class="row small"><input type="checkbox" id="showInactive" /> mostrar desligados</label>
@@ -83,6 +87,7 @@
       <span><span class="cell" style="background:#16a085;color:#fff;box-shadow:inset 0 0 0 2px #1f2937">SAL</span>🔒 travada: o gerador não altera</span>
       <span><span class="cell" style="background:#16a085;color:#fff;outline:2px dashed #7c3aed;outline-offset:-1px">SAL</span>alterada pela proposta em revisão</span>
       <span><span class="cell s-NA"> </span>desligado</span>
+      <span>Folg. (folgas na semana): <span class="badge b-err">1</span> a menos · <span class="badge b-ok">2</span> na medida · <span class="badge b-warn">3</span> a mais</span>
     </div>
     <div class="legend" style="margin-top:2px">Travar: com "🔒 Travar células" ligado (ou Shift+clique) clique na célula, no cabeçalho do dia (dia inteiro) ou no nome (linha toda). Linha azul vertical = início da 5x2; linha cinza = início de cada semana.</div>
   </section>
@@ -90,9 +95,6 @@
   <!-- POR SETOR -->
   <section id="tab-setor" class="card hidden">
     <div class="row noprint" style="margin-bottom:10px">
-      <button class="secondary sm" id="sPrev">← Semana</button>
-      <label class="f">Semana iniciando em<input type="date" id="sStart" /></label>
-      <button class="secondary sm" id="sNext">Semana →</button>
       <span class="muted small">Formato da planilha: quem trabalha em cada setor e quem folga. Bom para imprimir e divulgar.</span>
     </div>
     <div id="sectorOut"></div>
@@ -101,9 +103,7 @@
   <!-- RESUMO -->
   <section id="tab-resumo" class="card hidden">
     <div class="row noprint" style="margin-bottom:10px">
-      <label class="f">Período: de<input type="date" id="rFrom" /></label>
-      <label class="f">Semanas<select id="rWeeks"><option>2</option><option>3</option><option selected>4</option><option>6</option><option>8</option></select></label>
-      <span class="muted small">Folgas por semana: o número é das folgas definidas na escala; "fech./feriado" são dias de feriado ou unidade fechada (contam como descanso). Verde = semana cumpre o mínimo.</span>
+      <span class="muted small">Folgas por semana: o número é das folgas definidas na escala; "fech./feriado" são dias de feriado ou unidade fechada (contam como descanso). Vermelho = folgas a menos que o necessário; verde = na medida; amarelo = folgas a mais.</span>
     </div>
     <div style="overflow:auto"><table class="list" id="resumoTable"></table></div>
   </section>
@@ -114,7 +114,6 @@
     <div class="row noprint" style="margin-bottom:8px">
       <label class="f">Funcionário<select id="aEmp"><option value="">Todos</option></select></label>
       <label class="f">Gravidade<select id="aSev"><option value="">Todas</option><option value="erro">Erros</option><option value="aviso">Avisos</option><option value="info">Informações</option></select></label>
-      <label class="f">Período<select id="aScope"><option value="post">A partir do início das regras</option><option value="all">Tudo (inclui 6x1 anterior)</option></select></label>
     </div>
     <div id="alertList"></div>
   </section>

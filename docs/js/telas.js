@@ -1,9 +1,17 @@
 // Escala de Trabalho — desenho das telas e janelas
 "use strict";
 // ---------- render ----------
+// folgas da semana: vermelho = menos que o necessário, verde = exato, amarelo = mais que o necessário (inclui feriado/fechado)
+function restCls(n,req){ return n<req?"b-err":n>req?"b-warn":"b-ok"; }
+function restTip(n,req){ return n<req?`Faltam ${req-n} folga(s): mínimo ${req}`:n>req?`${n-req} folga(s) a mais que o necessário (${req})`:`Folgas na medida (${req})`; }
+function periodEnd(){ return addDays(ui.viewStart,ui.viewWeeks*7-1); }
+function inPeriod(i){ const e=periodEnd(); return !i.dates||!i.dates.length||i.dates.some(d=>d>=ui.viewStart&&d<=e); } // sem data: alerta geral, sempre aparece
 function render(){
   document.getElementById("subtitle").textContent=teamLabel(team())+" · regras 5x2 a partir de "+brFull(C().ruleStart);
-  const iss=issues(); const nErr=iss.list.filter(i=>i.sev==="erro"&&i.post).length;
+  const iss=issues(); const nErr=iss.list.filter(i=>i.sev==="erro"&&inPeriod(i)).length;
+  const pb=document.getElementById("periodBar"); pb.classList.toggle("hidden",!["grade","setor","resumo","alertas"].includes(ui.tab));
+  document.getElementById("viewStart").value=ui.viewStart; document.getElementById("viewWeeks").value=String(ui.viewWeeks);
+  document.getElementById("periodInfo").textContent=brFull(ui.viewStart)+" a "+brFull(periodEnd());
   const b=document.getElementById("alertBadge"); b.textContent=nErr; b.className="badge "+(nErr?"b-err":"b-ok");
   ({grade:renderGrade,setor:renderSector,resumo:renderResumo,alertas:renderAlerts,gerar:renderGen,funcionamento:renderFunc,cadastros:renderCad,regras:renderRules,config:()=>{}})[ui.tab]();
 }
@@ -77,9 +85,10 @@ function renderGrade(){
     for(const d of days){ const en=entry(e,d); const bad=byCell[e.id+"|"+d];
       h+=`<td class="c${d===weekStartOf(d)?" wk":""}${d<rs?" pre":" post"}${d===rs?" startcol":""}${bad?" issue":""}${en?.l?" lock":""}${ui.pending?.changes[e.id+"|"+d]?" chg":""}" data-e="${e.id}" data-d="${d}" title="${esc(cellTip(e,d,tid,bad))}">${cellHtml(e,d,tid)}</td>`; }
     for(const w of weeks){ const wd=range(w,7).filter(d=>applicable(e,d)); const r=wd.filter(d=>isRest(stat(e,d))).length;
-      const req=weekKind(w)==="post"?C().restsPerWeek:C().preRestsPerWeek; const blanks=wd.filter(d=>stat(e,d)==="").length;
-      const cls=isManual(e)||!wd.length?"b-grey":r>=req?"b-ok":(r+blanks>=req?"b-warn":"b-err");
-      h+=`<td class="wk-sum"><span class="badge ${cls}">${isManual(e)?"–":r}</span></td>`; }
+      const req=weekKind(w)==="post"?C().restsPerWeek:C().preRestsPerWeek;
+      const vazia=wd.length&&wd.every(d=>stat(e,d)===""); // semana ainda não preenchida: sem cor
+      const cls=isManual(e)||!wd.length||vazia?"b-grey":restCls(r,req);
+      h+=`<td class="wk-sum" title="${vazia?"Semana ainda não preenchida":restTip(r,req)}"><span class="badge ${cls}">${isManual(e)||vazia?"–":r}</span></td>`; }
     h+='</tr>';
   }
   const guests=guestsIn(tid,days);
@@ -116,7 +125,7 @@ function renderGrade(){
   document.getElementById("grid").innerHTML=h;
   sizeGrid(days.length,weeks.length);
   // stats
-  const post=issues().list.filter(i=>i.post);
+  const post=issues().list.filter(inPeriod);
   const ne=post.filter(i=>i.sev==="erro").length, nw=post.filter(i=>i.sev==="aviso").length;
   const shortDays=days.filter(d=>d>=rs&&coverage(tid,d).some(c=>c.have<c.need)).length;
   document.getElementById("gradeStats").innerHTML=`<span class="badge ${ne?"b-err":"b-ok"}">${ne} erros</span><span class="badge ${nw?"b-warn":"b-ok"}">${nw} avisos</span><span class="badge ${shortDays?"b-warn":"b-ok"}">${shortDays} dia(s) com posição descoberta no período</span>`;
@@ -130,10 +139,13 @@ function sizeGrid(nDays,nWeeks){ // distribui a largura disponível entre os dia
 }
 window.addEventListener("resize",()=>{ clearTimeout(window.__rz); window.__rz=setTimeout(()=>{ if(ui.tab==="grade"){ const n=ui.viewWeeks*7; sizeGrid(n,new Set(range(ui.viewStart,n).map(weekStartOf)).size); } },150); });
 function renderSector(){
-  const tid=team().id; if(!ui.sStart) ui.sStart=weekStartOf(ui.viewStart); const days=range(ui.sStart,7);
-  document.getElementById("sStart").value=ui.sStart;
+  const tid=team().id; let out="";
+  for(let k=0;k<ui.viewWeeks;k++) out+=sectorWeek(tid,range(addDays(weekStartOf(ui.viewStart),7*k),7));
+  document.getElementById("sectorOut").innerHTML=out;
+}
+function sectorWeek(tid,days){
   const emps=teamEmployees(tid,true);
-  let h=`<h2>${esc(teamLabel(team()))} — semana ${brFull(days[0])} a ${brFull(days[6])}</h2>`;
+  let h=`<h2 style="page-break-before:auto">${esc(teamLabel(team()))} — semana ${brFull(days[0])} a ${brFull(days[6])}</h2>`;
   const head='<tr><th style="width:110px">Setor</th>'+days.map(d=>{const cl=closureFor(tid,d);return `<th>${DOW[dow(d)]} ${br(d)}${cl?"<br><small>"+esc(cl.name)+"</small>":""}</th>`;}).join("")+"</tr>";
   h+='<table class="sector"><thead>'+head+'</thead><tbody>';
   for(const p of teamPositions(tid)){
@@ -153,12 +165,11 @@ function renderSector(){
     h+='</tr>';
   }
   h+='</tbody></table>';
-  document.getElementById("sectorOut").innerHTML=h;
+  return h;
 }
 function renderResumo(){
-  const tid=team().id; if(!ui.rFrom) ui.rFrom=weekStartOf(C().ruleStart);
-  document.getElementById("rFrom").value=ui.rFrom; document.getElementById("rWeeks").value=String(ui.rWeeks);
-  const weeks=Array.from({length:ui.rWeeks},(_,i)=>addDays(weekStartOf(ui.rFrom),7*i)); const end=addDays(weeks[weeks.length-1],6);
+  const tid=team().id;
+  const weeks=Array.from({length:ui.viewWeeks},(_,i)=>addDays(weekStartOf(ui.viewStart),7*i)); const end=addDays(weeks[weeks.length-1],6);
   const iss=issues().list;
   let h='<thead><tr><th>Funcionário</th><th>Posições</th><th>Situação</th>'+weeks.map(w=>`<th title="Folgas definidas + dias de feriado/unidade fechada">Folgas<br>${br(w)}–${br(addDays(w,6))}</th>`).join("")+'<th>Domingos (últimos 6)</th><th>Último domingo de folga</th><th>Maior sequência</th><th title="Saldo de horas e dias (folgas FC lançadas na escala são descontadas)">Banco</th><th>Alertas</th></tr></thead><tbody>';
   const ncol=8+weeks.length;
@@ -172,7 +183,7 @@ function renderResumo(){
       const req=weekKind(w)==="post"?C().restsPerWeek:C().preRestsPerWeek;
       const fech=r.filter(d=>stat(e,d)==="X"||closureFor(whereWorks(e,d),d)), def=r.filter(d=>!fech.includes(d));
       const lab=d=>{const cl=closureFor(whereWorks(e,d),d);return DOW[dow(d)]+" "+br(d)+(cl?" ("+cl.name+")":"");};
-      h+=`<td title="Definidas: ${def.map(lab).join(", ")||"—"}&#10;Feriado/fechado: ${fech.map(lab).join(", ")||"—"}"><span class="badge ${isManual(e)?"b-grey":r.length>=req?"b-ok":"b-err"}">${def.length}</span> <span class="small muted">${def.map(d=>DOW[dow(d)]).join("/")}</span>`+
+      h+=`<td title="Definidas: ${def.map(lab).join(", ")||"—"}&#10;Feriado/fechado: ${fech.map(lab).join(", ")||"—"}"><span class="badge ${isManual(e)||(wd.length&&wd.every(d=>stat(e,d)===""))?"b-grey":restCls(r.length,req)}" title="${wd.length&&wd.every(d=>stat(e,d)==="")?"Semana ainda não preenchida":restTip(r.length,req)}">${def.length}</span> <span class="small muted">${def.map(d=>DOW[dow(d)]).join("/")}</span>`+
         (fech.length?`<br><span class="badge b-grey" title="Feriado ou unidade fechada">+${fech.length} fech./feriado</span> <span class="small muted">${fech.map(d=>DOW[dow(d)]).join("/")}</span>`:"")+`</td>`; }
     // domingos
     const suns=[]; let d0=addDays(end,-dow(end)); for(let i=0;i<6;i++){suns.unshift(d0);d0=addDays(d0,-7);}
@@ -182,7 +193,7 @@ function renderResumo(){
     let run=0,mx=0; for(let d=addDays(weeks[0],-14); d<=end; d=addDays(d,1)){ if(stat(e,d)==="T"){run++;mx=Math.max(mx,run);} else run=0; }
     h+=`<td><span class="badge ${mx>C().maxConsecutive?"b-err":"b-ok"}">${mx}</span></td>`;
     { const bs=bankSaldo(e); h+=`<td class="small">${bs.hours||bs.days||(e.bank||[]).length?`${hmSigned(bs.hours)} · ${bs.days>0?"+":""}${bs.days} dia(s)`:'<span class="muted">—</span>'}</td>`; }
-    const mine=iss.filter(i=>i.emp===e.id&&i.post&&i.sev!=="info"); const ne=mine.filter(i=>i.sev==="erro").length;
+    const mine=iss.filter(i=>i.emp===e.id&&inPeriod(i)&&i.sev!=="info"); const ne=mine.filter(i=>i.sev==="erro").length;
     h+=`<td><a href="#" data-alert-emp="${e.id}"><span class="badge ${ne?"b-err":mine.length?"b-warn":"b-ok"}">${ne} erro(s) · ${mine.length-ne} aviso(s)</span></a></td></tr>`;
   }
   document.getElementById("resumoTable").innerHTML=h+'</tbody>';
@@ -191,8 +202,8 @@ function renderAlerts(){
   const tid=team().id; const sel=document.getElementById("aEmp"); const cur=sel.value;
   sel.innerHTML='<option value="">Todos</option><option value="__cov">Cobertura (posições)</option>'+teamEmployees(tid,true).filter(isRuled).map(e=>`<option value="${e.id}">${esc(e.name)}</option>`).join("");
   sel.value=cur;
-  const sev=document.getElementById("aSev").value, scope=document.getElementById("aScope").value;
-  let list=issues().list.filter(i=>scope==="all"||i.post);
+  const sev=document.getElementById("aSev").value;
+  let list=issues().list.filter(inPeriod);
   const ne=list.filter(i=>i.sev==="erro").length,nw=list.filter(i=>i.sev==="aviso").length,ni=list.filter(i=>i.sev==="info").length;
   document.getElementById("alertStats").innerHTML=`<div class="stat"><b style="color:var(--danger)">${ne}</b>erros</div><div class="stat"><b style="color:var(--warning)">${nw}</b>avisos</div><div class="stat"><b style="color:var(--primary)">${ni}</b>informações</div>`;
   if(sel.value==="__cov") list=list.filter(i=>i.type==="cobertura"); else if(sel.value) list=list.filter(i=>i.emp===sel.value);

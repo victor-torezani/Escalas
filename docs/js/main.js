@@ -78,7 +78,6 @@ function init(){
     document.querySelectorAll("section[id^=tab-]").forEach(s=>s.classList.toggle("hidden",s.id!=="tab-config")); closePop(); render(); };
   document.getElementById("prevBtn").onclick=()=>{ui.viewStart=addDays(ui.viewStart,-7);render();};
   document.getElementById("nextBtn").onclick=()=>{ui.viewStart=addDays(ui.viewStart,7);render();};
-  document.getElementById("goStartBtn").onclick=()=>{ui.viewStart=weekStartOf(C().ruleStart);render();};
   document.getElementById("viewStart").onchange=e=>{if(e.target.value){ui.viewStart=e.target.value;render();}};
   document.getElementById("viewWeeks").onchange=e=>{ui.viewWeeks=+e.target.value;render();};
   document.getElementById("showInactive").onchange=render; document.getElementById("showCoverage").onchange=render;
@@ -162,7 +161,6 @@ function init(){
   document.getElementById("calMonth").onchange=e=>{if(e.target.value){ui.calMonth=e.target.value;render();}};
   const shiftMonth=k=>{const [y,m]=ui.calMonth.split("-").map(Number);const d=new Date(Date.UTC(y,m-1+k,1));ui.calMonth=d.toISOString().slice(0,7);render();};
   document.getElementById("calPrev").onclick=()=>shiftMonth(-1); document.getElementById("calNext").onclick=()=>shiftMonth(1);
-  document.getElementById("calHolBtn").onclick=()=>{ let n=0; for(const [d,nm] of SP_HOLIDAYS){ const c=(state.calendar[d] ||= {name:"",holiday:false,t:{}}); if(!c.holiday){c.holiday=true;n++;} if(!c.name)c.name=nm; } uiAlert(n+" feriado(s) marcados. Os turnos continuam abertos nesses dias; feche onde for o caso. Confira as datas (municipais e estaduais de SP incluídos)."); changed(); };
   document.getElementById("addCompBtn").onclick=async ()=>{const n=(await uiPrompt("Nome da empresa"));if(!n)return;state.companies.push({id:uid("c"),name:n});changed();};
   document.getElementById("teamList").onchange=e=>{const i=e.target.closest("[data-ren]");if(!i)return;const [k,id]=i.dataset.ren.split("|");state[k].find(x=>x.id===id).name=i.value;populateTeams();changed();};
   // regras

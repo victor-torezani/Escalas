@@ -61,7 +61,6 @@
       <label class="f">A partir de<input type="date" id="viewStart" /></label>
       <label class="f">Semanas<select id="viewWeeks"><option>1</option><option>2</option><option>3</option><option selected>4</option><option>5</option><option>6</option><option>8</option></select></label>
       <button class="secondary sm" id="nextBtn">Semana →</button>
-      <button class="ghost sm" id="goStartBtn">Ir para 16/12</button>
       <button class="secondary sm" id="pullBtn" title="Trazer, em caso excepcional, um funcionário de outro turno ou unidade">+ Puxar de outro turno</button>
       <button class="secondary sm" id="lockModeBtn" title="Liga/desliga: cada clique trava ou destrava a célula (atalho: Shift+clique)">🔒 Travar células: não</button>
       <label class="row small"><input type="checkbox" id="showInactive" /> mostrar desligados</label>
@@ -125,7 +124,7 @@
     <h2>Gerar proposta automática de folgas</h2>
     <div class="formgrid" style="max-width:900px;margin-bottom:8px">
       <label class="f">Método<select id="gMethod"><option value="opt">Otimizado (HiGHS)</option><option value="fast">Rápido (aproximado)</option></select></label>
-      <label class="f">Tempo máximo<select id="gTime"><option value="20">20 s</option><option value="45" selected>45 s</option><option value="90">90 s</option><option value="180">3 min</option></select></label>
+      <label class="f">Tempo máximo<select id="gTime"><option value="20">20 s</option><option value="45">45 s</option><option value="90">90 s</option><option value="180" selected>3 min</option></select></label>
     </div>
     <p class="muted small">Escolhe as duas folgas de cada funcionário (CLT) por semana de controle, tentando cobrir a demanda de cada posição e respeitando: máximo de dias seguidos (inclusive com o histórico antes de 16/12), domingos de folga por sexo, férias/afastamentos e loja fechada. Depois distribui as posições do dia. Células travadas (🔒) nunca são alteradas. Entram os funcionários CLT ativos; extras, intermitentes e puxados de outros turnos são escalados à mão (mas contam na cobertura).<br><b>Otimizado</b>: modelo matemático resolvido pelo HiGHS (embutido no arquivo, funciona sem internet). Encontra a escala com menos posições descobertas e, depois, com mais folgas seguidas e menos uso de posição secundária. Se o tempo acabar, usa a melhor encontrada. <b>Rápido</b>: o método anterior, instantâneo e aproximado.</p>
     <div class="formgrid" style="max-width:900px">
@@ -166,8 +165,7 @@
     </div>
     <div class="card">
       <div class="row"><h2 style="margin:0">Calendário: feriados, aberturas e fechamentos</h2><span class="spacer"></span>
-        <button class="secondary sm" id="calPrev">← Mês</button><input type="month" id="calMonth" class="hidden"><b id="calMonthLabel" style="min-width:150px;text-align:center;cursor:pointer" title="Escolher mês"></b><button class="secondary sm" id="calNext">Mês →</button>
-        <button class="ghost sm" id="calHolBtn">Carregar feriados de SP (2026–2027)</button></div>
+        <button class="secondary sm" id="calPrev">← Mês</button><input type="month" id="calMonth" class="hidden"><b id="calMonthLabel" style="min-width:150px;text-align:center;cursor:pointer" title="Escolher mês"></b><button class="secondary sm" id="calNext">Mês →</button></div>
       <div style="overflow:auto"><table class="list cal" id="calTable"></table></div>
     </div>
   </section>

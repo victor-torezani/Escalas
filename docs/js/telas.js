@@ -57,7 +57,6 @@ function cellHtmlBase(e,d){
 function renderGrade(){
   const tid=team().id, start=ui.viewStart, n=ui.viewWeeks*7, days=range(start,n);
   document.getElementById("viewStart").value=start;
-  document.getElementById("goStartBtn").textContent="Ir para "+br(C().ruleStart);
   document.getElementById("viewWeeks").value=String(ui.viewWeeks);
   const showIn=document.getElementById("showInactive").checked;
   const emps=teamEmployees(tid,true).filter(e=>showIn||days.some(d=>applicable(e,d)));

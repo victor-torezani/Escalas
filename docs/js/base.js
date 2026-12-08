@@ -110,7 +110,6 @@ function closureFor(tid,d){ // {name, closed, weekly?} ou undefined
   if(c?.holiday) return {name:c.name||"Feriado",closed:false};
   return undefined;
 }
-const SP_HOLIDAYS=[["2026-12-25","Natal"],["2027-01-01","Confraternização Universal"],["2027-01-25","Aniversário de São Paulo (municipal)"],["2027-03-26","Sexta-feira Santa"],["2027-04-21","Tiradentes"],["2027-05-01","Dia do Trabalho"],["2027-05-27","Corpus Christi (municipal SP)"],["2027-07-09","Revolução Constitucionalista (estadual SP)"],["2027-09-07","Independência"],["2027-10-12","Nossa Senhora Aparecida"],["2027-11-02","Finados"],["2027-11-15","Proclamação da República"],["2027-11-20","Dia da Consciência Negra"],["2027-12-25","Natal"]];
 function applicable(e,d){
   if(e.active===false) return !!entry(e,d); // desligado: só o que ficou registrado
   return true;

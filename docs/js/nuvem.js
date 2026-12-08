@@ -77,16 +77,15 @@ window.NUVEM = {
 let saving = 0;
 // situação do banco, mostrada abaixo de "Configuração": Atualizando… / Atualizado / Não atualizado
 let lastOk = null, lastErr = null;
-function status(txt, cls) { const el = $("syncInfo"); if (el) { el.textContent = txt; el.className = "nuvemonly " + (cls || "muted"); el.title = ""; } }
+function status(txt, cls, sub) { const el = $("syncInfo"); if (!el) return; el.textContent = txt; el.className = "nuvemonly " + (cls || "muted"); el.title = "";
+  if (sub) { const s = document.createElement("div"); s.className = "syncsub"; s.textContent = sub; el.appendChild(s); } }
 function situacao() {
   if (!started) return;
   if (lastErr) { status("● Não atualizado — " + lastErr, "err"); return; }
   if (saving > 0) { status(navigator.onLine ? "● Atualizando…" : "● Não atualizado — sem internet (não feche a página)", navigator.onLine ? "warn" : "err"); return; }
   if (window.ui?.pending) { status("● Proposta em revisão: não salva até aplicar", "warn"); return; }
-  let quem = "";
-  if (ultima) { const hoje = new Date().toDateString() === ultima.quando.toDateString();
-    quem = " (última alteração por " + ultima.nome + " às " + hhmm(ultima.quando) + (hoje ? "" : " de " + ultima.quando.toLocaleDateString("pt-BR", { day: "2-digit", month: "2-digit" })) + ")"; }
-  status("● Atualizado" + (lastOk ? " às " + lastOk : "") + quem, "ok");
+  const quem = ultima ? "Última alteração: " + ultima.nome + " · " + ultima.quando.toLocaleDateString("pt-BR", { day: "2-digit", month: "2-digit" }) + " às " + hhmm(ultima.quando) : "";
+  status("● Atualizado" + (lastOk ? " às " + lastOk : ""), "ok", quem);
 }
 // "Atualizado às": última vez que esta tela ficou igual ao banco (gravação sua ou recebimento de alteração de outra pessoa).
 // "última alteração por": autor e hora do documento gravado mais recentemente no banco.
@@ -96,9 +95,17 @@ function calcUltima() {
   for (const d of [remoteCad, ...remoteEsc.values()]) {
     if (!d || !d.atualizadoPor) continue;
     const quando = d.atualizadoEm?.toDate ? d.atualizadoEm.toDate() : new Date(); // gravação local ainda sem hora do servidor
-    if (!best || quando > best.quando) best = { quando, nome: d.atualizadoPorNome || d.atualizadoPor };
+    if (!best || quando > best.quando) best = { quando, nome: nomeDe(d.atualizadoPor, d.atualizadoPorNome) };
   }
   ultima = best;
+}
+// nome para mostrar: o gravado junto (se for nome de verdade), o da lista de acessos, o próprio, ou o começo do e-mail
+function nomeDe(em, gravado) {
+  if (gravado && !gravado.includes("@")) return gravado;
+  const a = acessos.get((em || "").toLowerCase()); if (a?.nome) return a.nome;
+  if (em === EMAIL && ACESSO?.nome) return ACESSO.nome;
+  const base = (em || "").split("@")[0].replace(/[._-]+/g, " ").trim();
+  return base ? base.replace(/\b\w/g, c => c.toUpperCase()) : "?";
 }
 function recebido() { calcUltima(); if (saving === 0) lastOk = hhmm(new Date()); situacao(); }
 window.cloudStatus = situacao;
@@ -194,7 +201,7 @@ onAuthStateChanged(auth, user => {
   unsubs.push(onSnapshot(doc(db, "acessos", EMAIL), snap => {
     if (!snap.exists()) { ACESSO = null; stop(); semAcesso(); return; }
     const prev = ACESSO?.papel; ACESSO = snap.data();
-    applyRole();
+    applyRole(); calcUltima(); situacao();
     if (!unsubs.length || unsubs.length === 1) listen();
     else if (prev !== ACESSO.papel) { window.render(); renderAcessos(); }
   }, err => { console.warn(err); semAcesso(); }));
@@ -239,7 +246,7 @@ let acessos = new Map(), unsubAc = null;
 function renderAcessos() {
   const box = $("acessosOut"); if (!box) return;
   if (!isAdmin()) { if (unsubAc) { unsubAc(); unsubAc = null; } box.innerHTML = ""; return; }
-  if (!unsubAc) { unsubAc = onSnapshot(collection(db, "acessos"), qs => { acessos = new Map(qs.docs.map(d => [d.id, d.data()])); renderAcessos(); }, e => console.warn(e)); unsubs.push(() => { unsubAc && unsubAc(); unsubAc = null; }); }
+  if (!unsubAc) { unsubAc = onSnapshot(collection(db, "acessos"), qs => { acessos = new Map(qs.docs.map(d => [d.id, d.data()])); renderAcessos(); calcUltima(); situacao(); }, e => console.warn(e)); unsubs.push(() => { unsubAc && unsubAc(); unsubAc = null; }); }
   const esc = window.esc, DESC = { admin: "edita tudo e libera acessos", gerente: "edita tudo", consulta: "só vê" };
   const rows = [...acessos.entries()].sort((a, b) => (a[1].nome || a[0]).localeCompare(b[1].nome || b[0])).map(([em, a]) => `<tr><td>${a.nome ? esc(a.nome) : '<span class="muted">sem nome</span>'}</td><td>${esc(em)}</td><td>${esc(PAPEL[a.papel] || a.papel)}</td><td class="small muted">${esc(DESC[a.papel] || "")}</td>
     <td class="r"><button class="ghost sm" data-ac-edit="${esc(em)}">Editar</button> ${em === EMAIL ? '<span class="small muted">você</span>' : `<button class="ghost sm" data-ac-del="${esc(em)}" style="color:var(--danger)">Remover</button>`}</td></tr>`).join("");

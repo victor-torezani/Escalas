@@ -55,11 +55,11 @@
   </nav>
   <div class="noprint periodbar" id="periodBar">
     <div class="periodtitle"><b>Período em análise:</b> <span id="periodInfo"></span></div>
-    <div class="row periodctl">
-      <button class="secondary sm" id="prevBtn">← Semana</button>
-      <label class="f">A partir de<input type="date" id="viewStart" /></label>
-      <label class="f">Semanas<select id="viewWeeks"><option>1</option><option>2</option><option>3</option><option selected>4</option><option>5</option><option>6</option><option>8</option></select></label>
-      <button class="secondary sm" id="nextBtn">Semana →</button>
+    <div class="periodctl">
+      <button class="secondary sm" id="prevBtn" title="Semana anterior">← Semana</button>
+      <input type="date" id="viewStart" title="A partir de" aria-label="A partir de" />
+      <select id="viewWeeks" title="Quantidade de semanas" aria-label="Quantidade de semanas"><option value="1">1 semana</option><option value="2">2 semanas</option><option value="3">3 semanas</option><option value="4" selected>4 semanas</option><option value="5">5 semanas</option><option value="6">6 semanas</option><option value="8">8 semanas</option></select>
+      <button class="secondary sm" id="nextBtn" title="Semana seguinte">Semana →</button>
     </div>
   </div>
 

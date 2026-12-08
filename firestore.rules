@@ -1,0 +1,73 @@
+rules_version = '2';
+// Escala de Trabalho — regras de acesso do Cloud Firestore.
+// Princípio: tudo negado, exceto o que está liberado abaixo. Estar logado NÃO basta:
+// a pessoa precisa ter um documento em acessos/{e-mail} criado por um administrador.
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function logado() { return request.auth != null && request.auth.token.email is string; }
+    function email() { return request.auth.token.email.lower(); }
+    function caminhoAcesso() { return /databases/$(database)/documents/acessos/$(email()); }
+    function temAcesso() { return logado() && exists(caminhoAcesso()); }
+    function acesso() { return get(caminhoAcesso()).data; }
+    function admin() { return temAcesso() && acesso().papel == 'admin'; }
+    function gerenteDe(unidade) {
+      return temAcesso() && acesso().papel == 'gerente' && acesso().unidades is list && unidade in acesso().unidades;
+    }
+    function carimbo(d) { return d.atualizadoPor == email() && d.atualizadoEm == request.time; }
+
+    // Quem pode entrar e com qual nível. Só o administrador cria, altera ou remove.
+    match /acessos/{mail} {
+      allow get: if admin() || (logado() && mail == email());
+      allow list: if admin();
+      allow create, update: if admin()
+        && mail == mail.lower()
+        && mail.matches('^[^@\\s]+@[^@\\s]+[.][^@\\s]+$')
+        && request.resource.data.keys().hasOnly(['papel', 'unidades', 'atualizadoPor', 'atualizadoEm'])
+        && request.resource.data.papel in ['admin', 'gerente', 'consulta']
+        && request.resource.data.unidades is list
+        && request.resource.data.unidades.size() <= 20
+        && carimbo(request.resource.data)
+        // o administrador não rebaixa a si mesmo (evita ficar sem ninguém para administrar)
+        && (mail != email() || request.resource.data.papel == 'admin');
+      allow delete: if admin() && mail != email();
+    }
+
+    // Empresas, unidades, turnos, posições, funcionários, funcionamento e regras.
+    match /cadastro/{id} {
+      allow read: if temAcesso();
+      allow create, update: if admin()
+        && id == 'principal'
+        && request.resource.data.teamUnit is map
+        && request.resource.data.employees is list
+        && request.resource.data.teams is list
+        && carimbo(request.resource.data);
+      allow delete: if false;
+    }
+
+    // Escala de um turno num mês: escala/{turno}__{AAAA-MM}.
+    match /escala/{id} {
+      function valida(d) {
+        return d.keys().hasOnly(['teamId', 'unitId', 'mes', 'dias', 'atualizadoPor', 'atualizadoEm'])
+          && d.teamId is string && d.mes is string
+          && d.mes.matches('^[0-9]{4}-(0[1-9]|1[0-2])$')
+          && id == d.teamId + '__' + d.mes
+          && d.dias is map && d.dias.size() <= 31
+          // a unidade informada tem de ser a do turno, conforme o cadastro
+          && d.unitId == get(/databases/$(database)/documents/cadastro/principal).data.teamUnit[d.teamId]
+          && carimbo(d);
+      }
+      allow read: if temAcesso();
+      allow create: if valida(request.resource.data)
+        && (admin() || gerenteDe(request.resource.data.unitId));
+      allow update: if valida(request.resource.data)
+        && (admin() || (gerenteDe(request.resource.data.unitId) && gerenteDe(resource.data.unitId)));
+      allow delete: if admin();
+    }
+
+    // Qualquer outro caminho: negado.
+    match /{caminho=**} {
+      allow read, write: if false;
+    }
+  }
+}

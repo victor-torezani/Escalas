@@ -1,6 +1,9 @@
 # Dados reais nunca vão para o repositório (ele é público)
 *.json
 !docs/**/*.json
+!firebase.json
+!tests/package.json
+!tests/package-lock.json
 *.xlsx
 *.xls
 *.csv

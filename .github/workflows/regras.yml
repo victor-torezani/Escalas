@@ -1,0 +1,31 @@
+# Testa as regras de acesso do Firestore no emulador oficial do Firebase, com dados fictícios.
+# Não usa segredos nem acessa o projeto real.
+name: Testes das regras de acesso
+on:
+  push:
+    paths: ["firestore.rules", "firebase.json", "tests/**", ".github/workflows/regras.yml"]
+  pull_request:
+    paths: ["firestore.rules", "firebase.json", "tests/**"]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  regras:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: tests
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - run: npm ci --ignore-scripts
+      - run: npm test

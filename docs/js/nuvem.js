@@ -216,6 +216,7 @@ function applyRole() {
 function afterStart() {
   document.body.classList.remove("locked"); $("loginBox").classList.add("hidden"); $("noAccess").classList.add("hidden");
   applyRole(); lastOk = new Date().toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" }); situacao(); renderAcessos();
+  requestAnimationFrame(() => window.render()); // a escala foi desenhada com a tela ainda oculta (largura 0): redesenha já visível
   if (!remoteCad && isAdmin()) window.uiAlert("O banco de dados ainda está vazio.\nUse \"Importar JSON\" com o arquivo exportado da escala para carregar os dados (uma vez só).");
 }
 $("logoutBtn").addEventListener("click", async () => {

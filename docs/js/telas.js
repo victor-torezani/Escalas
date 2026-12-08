@@ -7,6 +7,7 @@ function restTip(n,req){ return n<req?`Faltam ${req-n} folga(s): mínimo ${req}`
 function periodEnd(){ return addDays(ui.viewStart,ui.viewWeeks*7-1); }
 function inPeriod(i){ const e=periodEnd(); return !i.dates||!i.dates.length||i.dates.some(d=>d>=ui.viewStart&&d<=e); } // sem data: alerta geral, sempre aparece
 function render(){
+  if(window.MOBILE){ if(window.cloudStatus) cloudStatus(); renderMobile(); return; }
   document.getElementById("subtitle").textContent=teamLabel(team());
   const iss=issues(); const nErr=iss.list.filter(i=>i.sev==="erro"&&inPeriod(i)).length;
   if(window.cloudStatus) cloudStatus();

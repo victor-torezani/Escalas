@@ -78,7 +78,8 @@ let saving = 0;
 // situação do banco, mostrada abaixo de "Configuração": Atualizando… / Atualizado / Não atualizado
 let lastOk = null, lastErr = null;
 function status(txt, cls, sub) { const el = $("syncInfo"); if (!el) return; el.textContent = txt; el.className = "nuvemonly " + (cls || "muted"); el.title = "";
-  if (sub) { const s = document.createElement("div"); s.className = "syncsub"; s.textContent = sub; el.appendChild(s); } }
+  if (sub) { const s = document.createElement("div"); s.className = "syncsub"; s.textContent = sub; el.appendChild(s); }
+  const m = $("mSync"); if (m) { m.className = "small " + (cls || "muted"); m.textContent = txt; if (sub) { const s = document.createElement("div"); s.className = "syncsub"; s.textContent = sub; m.appendChild(s); } } }
 function situacao() {
   if (!started) return;
   if (lastErr) { status("● Não atualizado — " + lastErr, "err"); return; }

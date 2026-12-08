@@ -172,7 +172,7 @@
   <!-- CADASTROS -->
   <section id="tab-cadastros" class="hidden">
     <div class="card">
-      <div class="row"><h2 style="margin:0">Funcionários</h2><span class="spacer"></span><button id="addEmpBtn">+ Funcionário</button></div>
+      <div class="row" style="align-items:flex-start"><h2 style="margin:0">Funcionários</h2><span class="spacer"></span><button id="addEmpBtn">+ Funcionário</button></div>
       <p class="muted small">A primeira posição marcada é a principal. Todos seguem a escala padrão da aba Regras. Para quem saiu, marque "desligado" no cadastro: o histórico fica guardado.</p>
       <div style="overflow:auto"><table class="list" id="empTable"></table></div>
     </div>
@@ -225,7 +225,7 @@
 
       <tr><td><b>Duas folgas por semana</b></td>
         <td><div class="formgrid"><label class="f">Folgas por semana (5x2)<input type="number" id="cRests" min="1" max="3" /></label>
-        <label class="f">Folgas por semana antes (6x1)<input type="number" id="cPreRests" min="1" max="2" /></label>
+        <label class="f">Folgas por semana antes (6x1; a semana da transição já segue o 5x2)<input type="number" id="cPreRests" min="1" max="2" /></label>
         <label class="f">Loja fechada conta como folga<select id="cClosedRest"><option value="1">Sim</option><option value="0">Não</option></select></label></div></td>
         <td class="small">• <b>CF, art. 7º, XV</b> (redação da EC 141): repouso semanal remunerado de 2 dias, um preferencialmente aos domingos. <a href="https://www.planalto.gov.br/ccivil_03/constituicao/constituicao.htm" target="_blank">Constituição</a><br>
         • <b>Portaria MTE 2.041/2026, art. 4º, caput</b>: dois repousos de 24 horas consecutivas cada, um preferencialmente no domingo, concedidos em cada semana de trabalho.<br>

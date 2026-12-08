@@ -29,7 +29,7 @@ function computeIssues(tid){
       const app=wd.filter(d=>applicable(e,d));
       if(!app.length) continue;
       const st=app.map(S);
-      const req=kind==="post"?cfg.restsPerWeek:cfg.preRestsPerWeek;
+      const req=restsReq(ws);
       const label="Semana "+br(ws)+"–"+br(addDays(ws,6))+(kind==="pre"?" (6x1)":kind==="mix"?" (transição)":"");
       if(st.some(s=>s==="FE"||s==="AF")){ continue; }
       const rests=st.filter(isRest).length, blanks=st.filter(s=>s==="").length;

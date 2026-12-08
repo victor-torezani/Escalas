@@ -33,7 +33,7 @@ function generate(tid,ws0,nWeeks,overwrite,consec){
         else free[e.id].push(i);
       });
     }
-    const req=weekKind(ws)==="post"?cfg.restsPerWeek:cfg.preRestsPerWeek;
+    const req=restsReq(ws);
     // candidatos
     const cands={}, extraNeed={};
     for(const e of emps){

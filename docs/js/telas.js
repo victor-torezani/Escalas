@@ -85,7 +85,7 @@ function renderGrade(){
     for(const d of days){ const en=entry(e,d); const bad=byCell[e.id+"|"+d];
       h+=`<td class="c${d===weekStartOf(d)?" wk":""}${d<rs?" pre":" post"}${d===rs?" startcol":""}${bad?" issue":""}${en?.l?" lock":""}${ui.pending?.changes[e.id+"|"+d]?" chg":""}" data-e="${e.id}" data-d="${d}" title="${esc(cellTip(e,d,tid,bad))}">${cellHtml(e,d,tid)}</td>`; }
     for(const w of weeks){ const wd=range(w,7).filter(d=>applicable(e,d)); const r=wd.filter(d=>isRest(stat(e,d))).length;
-      const req=weekKind(w)==="post"?C().restsPerWeek:C().preRestsPerWeek;
+      const req=restsReq(w);
       const vazia=wd.length&&wd.every(d=>stat(e,d)===""); // semana ainda não preenchida: sem cor
       const cls=isManual(e)||!wd.length||vazia?"b-grey":restCls(r,req);
       h+=`<td class="wk-sum" title="${vazia?"Semana ainda não preenchida":restTip(r,req)}"><span class="badge ${cls}">${isManual(e)||vazia?"–":r}</span></td>`; }
@@ -180,7 +180,7 @@ function renderResumo(){
     const sit=e.active===false?'<span class="badge b-grey">desligado</span>':'<span class="badge b-ok">ativo</span>';
     h+=`<tr><td>${empLabel(e)}</td><td class="small">${(e.positions||[]).map((p,i)=>{const P=posById(p);return P?`<span class="chip" style="background:${P.color}22;color:${P.color}">${esc(P.short)}${i===0?"★":""}</span>`:"";}).join("")}</td><td>${sit}</td>`;
     for(const w of weeks){ const wd=range(w,7).filter(d=>applicable(e,d)); const r=wd.filter(d=>isRest(stat(e,d)));
-      const req=weekKind(w)==="post"?C().restsPerWeek:C().preRestsPerWeek;
+      const req=restsReq(w);
       const fech=r.filter(d=>stat(e,d)==="X"||closureFor(whereWorks(e,d),d)), def=r.filter(d=>!fech.includes(d));
       const lab=d=>{const cl=closureFor(whereWorks(e,d),d);return DOW[dow(d)]+" "+br(d)+(cl?" ("+cl.name+")":"");};
       h+=`<td title="Definidas: ${def.map(lab).join(", ")||"—"}&#10;Feriado/fechado: ${fech.map(lab).join(", ")||"—"}"><span class="badge ${isManual(e)||(wd.length&&wd.every(d=>stat(e,d)===""))?"b-grey":restCls(r.length,req)}" title="${wd.length&&wd.every(d=>stat(e,d)==="")?"Semana ainda não preenchida":restTip(r.length,req)}">${def.length}</span> <span class="small muted">${def.map(d=>DOW[dow(d)]).join("/")}</span>`+

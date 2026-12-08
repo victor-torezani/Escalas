@@ -97,6 +97,8 @@ function teamPositions(tid){return state.positions.filter(p=>p.teamId===tid);}
 function posById(id){return state.positions.find(p=>p.id===id);}
 function empById(id){return state.employees.find(e=>e.id===id);}
 function teamEmployees(tid,incInactive){return state.employees.filter(e=>e.teamId===tid&&(incInactive||e.active!==false));}
+// folgas exigidas na semana: só a semana inteira no 6x1 usa a regra antiga; a da transição já exige as do 5x2
+function restsReq(ws){ return weekKind(ws)==="pre"?C().preRestsPerWeek:C().restsPerWeek; }
 function weekAnchor(){const s=C().ruleStart,m=C().weekMode;if(m==="sun")return addDays(s,-dow(s));if(m==="mon")return addDays(s,-((dow(s)+6)%7));return s;}
 function weekIdx(d){return Math.floor(diff(weekAnchor(),d)/7);}
 function weekStartOf(d){return addDays(weekAnchor(),weekIdx(d)*7);}

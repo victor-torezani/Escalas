@@ -61,7 +61,7 @@ function buildModel(tid,ws0,W,overwrite,consec,rot){
         if(!a.terms.length&&!b.terms.length) continue; row(a.terms.concat(b.terms),"<=",1-a.k-b.k); } }
     for(let k=0;k<W;k++){ const wd=H.slice(7*k,7*k+7); const cs=wd.map(d=>cell[e.id+"|"+d]);
       if(cs.some(c=>c.block||c.na)||!cs.some(c=>c.free)) continue;
-      const req=weekKind(wd[0])==="post"?cfg.restsPerWeek:cfg.preRestsPerWeek;
+      const req=restsReq(wd[0]);
       let K=0; const terms=[]; for(const d of wd){ const w=workTerms(e,d); terms.push(...w.terms); K+=w.k+cell[e.id+"|"+d].nonRest; }
       const sr=nvar("g",7,SL); row(terms.concat([[-1,sr]]),"<=",7-req-K);
       const ex=nvar("g",7,2); row(terms.map(([c,n])=>[-1,n]).concat([[-1,ex]]),"<=",req-7+K);

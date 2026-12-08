@@ -102,6 +102,18 @@ test("gerente não mexe em acessos e não apaga escala", async () => {
 });
 
 // ---- validação dos dados gravados ----
+test("acesso com nome é aceito; nome longo demais é rejeitado", async () => {
+  const db = como("admin@teste.com");
+  await assertSucceeds(setDoc(doc(db, "acessos/nome@teste.com"), { nome: "Fulana de Tal", papel: "gerente", atualizadoPor: "admin@teste.com", atualizadoEm: serverTimestamp() }));
+  await assertSucceeds(setDoc(doc(db, "acessos/admin@teste.com"), { nome: "Admin Teste", papel: "admin", atualizadoPor: "admin@teste.com", atualizadoEm: serverTimestamp() }));
+  await assertFails(setDoc(doc(db, "acessos/nome2@teste.com"), { nome: "x".repeat(81), papel: "gerente", atualizadoPor: "admin@teste.com", atualizadoEm: serverTimestamp() }));
+});
+test("escala com nome do autor é aceita; nome do autor longo demais é rejeitado", async () => {
+  const db = como("gerente.a@teste.com");
+  await assertSucceeds(setDoc(doc(db, "escala/a-dia__2027-01"), escala("gerente.a@teste.com", "a-dia", UA, "2027-01", { atualizadoPorNome: "Gerente A" })));
+  await assertFails(setDoc(doc(db, "escala/a-dia__2027-01"), escala("gerente.a@teste.com", "a-dia", UA, "2027-01", { atualizadoPorNome: "y".repeat(81) })));
+  await assertSucceeds(setDoc(doc(db, "cadastro/principal"), { ...cadastro(), atualizadoPor: "gerente.a@teste.com", atualizadoPorNome: "Gerente A", atualizadoEm: serverTimestamp() }));
+});
 test("acesso com campo antigo/extra (unidades) é rejeitado", async () => {
   await assertFails(setDoc(doc(como("admin@teste.com"), "acessos/y@teste.com"), { papel: "gerente", unidades: [UA], atualizadoPor: "admin@teste.com", atualizadoEm: serverTimestamp() }));
 });

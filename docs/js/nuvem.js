@@ -27,7 +27,9 @@ const synced = new Map(), syncedData = new Map(); // conteúdo já gravado/receb
 
 // ---------- utilidades ----------
 const stable = v => JSON.stringify(v, (k, x) => x && typeof x === "object" && !Array.isArray(x) ? Object.keys(x).sort().reduce((o, kk) => (o[kk] = x[kk], o), {}) : x);
-const strip = d => { const { atualizadoPor, atualizadoEm, ...c } = d || {}; return c; };
+const strip = d => { const { atualizadoPor, atualizadoPorNome, atualizadoEm, ...c } = d || {}; return c; };
+const hhmm = dt => dt.toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" });
+const meuNome = () => (ACESSO?.nome || "").trim() || EMAIL;
 const clone = v => JSON.parse(JSON.stringify(v));
 const okEmail = s => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(s);
 
@@ -81,8 +83,24 @@ function situacao() {
   if (lastErr) { status("● Não atualizado — " + lastErr, "err"); return; }
   if (saving > 0) { status(navigator.onLine ? "● Atualizando…" : "● Não atualizado — sem internet (não feche a página)", navigator.onLine ? "warn" : "err"); return; }
   if (window.ui?.pending) { status("● Proposta em revisão: não salva até aplicar", "warn"); return; }
-  status("● Atualizado" + (lastOk ? " às " + lastOk : ""), "ok");
+  let quem = "";
+  if (ultima) { const hoje = new Date().toDateString() === ultima.quando.toDateString();
+    quem = " (última alteração por " + ultima.nome + " às " + hhmm(ultima.quando) + (hoje ? "" : " de " + ultima.quando.toLocaleDateString("pt-BR", { day: "2-digit", month: "2-digit" })) + ")"; }
+  status("● Atualizado" + (lastOk ? " às " + lastOk : "") + quem, "ok");
 }
+// "Atualizado às": última vez que esta tela ficou igual ao banco (gravação sua ou recebimento de alteração de outra pessoa).
+// "última alteração por": autor e hora do documento gravado mais recentemente no banco.
+let ultima = null;
+function calcUltima() {
+  let best = null;
+  for (const d of [remoteCad, ...remoteEsc.values()]) {
+    if (!d || !d.atualizadoPor) continue;
+    const quando = d.atualizadoEm?.toDate ? d.atualizadoEm.toDate() : new Date(); // gravação local ainda sem hora do servidor
+    if (!best || quando > best.quando) best = { quando, nome: d.atualizadoPorNome || d.atualizadoPor };
+  }
+  ultima = best;
+}
+function recebido() { calcUltima(); if (saving === 0) lastOk = hhmm(new Date()); situacao(); }
 window.cloudStatus = situacao;
 window.addEventListener("online", situacao); window.addEventListener("offline", situacao);
 window.addEventListener("beforeunload", e => { if (started && (saving > 0 || window.ui?.pending)) { e.preventDefault(); e.returnValue = ""; } }); // avisa antes de recarregar/fechar
@@ -98,7 +116,7 @@ window.cloudSave = function () {
     if (k === "cadastro/principal" && !remoteCad && !isEditor()) continue;
     if (!podeGravar(k)) { denied.push(k); continue; }
     synced.set(k, js); syncedData.set(k, d);
-    jobs.push(setDoc(doc(db, k), { ...d, atualizadoPor: EMAIL, atualizadoEm: serverTimestamp() }).catch(err => { synced.delete(k); throw Object.assign(err, { key: k }); }));
+    jobs.push(setDoc(doc(db, k), { ...d, atualizadoPor: EMAIL, atualizadoPorNome: meuNome(), atualizadoEm: serverTimestamp() }).catch(err => { synced.delete(k); throw Object.assign(err, { key: k }); }));
   }
   if (denied.length) {
     const nomes = denied.map(k => k === "cadastro/principal" ? "cadastros, funcionamento e regras" : "escala de " + (window.teamLabel((window.getState().teams || []).find(t => t.id === syncedData.get(k)?.teamId || k.slice(7).split("__")[0])) || k.slice(7)));
@@ -107,7 +125,7 @@ window.cloudSave = function () {
   }
   if (!jobs.length) return;
   saving++; lastErr = null; situacao();
-  Promise.all(jobs).then(() => { if (--saving === 0) { lastOk = new Date().toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" }); situacao(); } })
+  Promise.all(jobs).then(() => { if (--saving === 0) { lastOk = hhmm(new Date()); situacao(); } })
     .catch(err => { saving = 0; lastErr = "erro ao salvar (" + (err.code || "?") + ")"; situacao(); setTimeout(() => { lastErr = null; situacao(); }, 15000);
       window.uiAlert("Não consegui salvar no banco (" + (err.code || err.message) + ").\nA tela vai voltar para o que está salvo.");
       window.setState(buildState()); baseline(); window.invalidate(); window.render(); });
@@ -126,6 +144,7 @@ function listen() {
     const d = snap.exists() ? snap.data() : null; const js = d ? stable(strip(d)) : null;
     remoteCad = d; const first = !gotCad; gotCad = true;
     if (first || js !== synced.get("cadastro/principal")) onRemoteChange();
+    recebido();
   }, falhaLeitura));
   unsubs.push(onSnapshot(collection(db, "escala"), qs => {
     let changed = !gotEsc;
@@ -136,6 +155,7 @@ function listen() {
       if (stable(strip(d)) !== synced.get(k)) changed = true;
     }
     gotEsc = true; if (changed) onRemoteChange();
+    recebido();
   }, falhaLeitura));
 }
 function falhaLeitura(err) { console.warn(err); if (err.code === "permission-denied") semAcesso(); else { lastErr = "sem conexão com o banco"; situacao(); } }
@@ -184,7 +204,7 @@ onAuthStateChanged(auth, user => {
 function applyRole() {
   document.body.classList.remove("papel-admin", "papel-gerente", "papel-consulta");
   document.body.classList.add("papel-" + (ACESSO?.papel || "consulta"));
-  $("userInfo").textContent = EMAIL + " · " + (PAPEL[ACESSO?.papel] || "?");
+  $("userInfo").textContent = meuNome() + " · " + (PAPEL[ACESSO?.papel] || "?"); $("userInfo").title = EMAIL;
 }
 function afterStart() {
   document.body.classList.remove("locked"); $("loginBox").classList.add("hidden"); $("noAccess").classList.add("hidden");
@@ -221,26 +241,28 @@ function renderAcessos() {
   if (!isAdmin()) { if (unsubAc) { unsubAc(); unsubAc = null; } box.innerHTML = ""; return; }
   if (!unsubAc) { unsubAc = onSnapshot(collection(db, "acessos"), qs => { acessos = new Map(qs.docs.map(d => [d.id, d.data()])); renderAcessos(); }, e => console.warn(e)); unsubs.push(() => { unsubAc && unsubAc(); unsubAc = null; }); }
   const esc = window.esc, DESC = { admin: "edita tudo e libera acessos", gerente: "edita tudo", consulta: "só vê" };
-  const rows = [...acessos.entries()].sort((a, b) => a[0].localeCompare(b[0])).map(([em, a]) => `<tr><td>${esc(em)}</td><td>${esc(PAPEL[a.papel] || a.papel)}</td><td class="small muted">${esc(DESC[a.papel] || "")}</td>
-    <td class="r">${em === EMAIL ? '<span class="small muted">você</span>' : `<button class="ghost sm" data-ac-edit="${esc(em)}">Editar</button> <button class="ghost sm" data-ac-del="${esc(em)}" style="color:var(--danger)">Remover</button>`}</td></tr>`).join("");
-  box.innerHTML = `<table class="list"><thead><tr><th>E-mail</th><th>Nível</th><th>Pode</th><th></th></tr></thead><tbody>${rows || '<tr><td colspan="4" class="muted">Nenhum acesso cadastrado.</td></tr>'}</tbody></table>`;
+  const rows = [...acessos.entries()].sort((a, b) => (a[1].nome || a[0]).localeCompare(b[1].nome || b[0])).map(([em, a]) => `<tr><td>${a.nome ? esc(a.nome) : '<span class="muted">sem nome</span>'}</td><td>${esc(em)}</td><td>${esc(PAPEL[a.papel] || a.papel)}</td><td class="small muted">${esc(DESC[a.papel] || "")}</td>
+    <td class="r"><button class="ghost sm" data-ac-edit="${esc(em)}">Editar</button> ${em === EMAIL ? '<span class="small muted">você</span>' : `<button class="ghost sm" data-ac-del="${esc(em)}" style="color:var(--danger)">Remover</button>`}</td></tr>`).join("");
+  box.innerHTML = `<table class="list"><thead><tr><th>Nome</th><th>E-mail</th><th>Nível</th><th>Pode</th><th></th></tr></thead><tbody>${rows || '<tr><td colspan="5" class="muted">Nenhum acesso cadastrado.</td></tr>'}</tbody></table>`;
 }
 function acessoForm(em) {
   const a = em ? acessos.get(em) : { papel: "gerente" }; const esc = window.esc;
   const host = $("modalHost");
   host.innerHTML = `<div class="modal-bg"><div class="modal" style="max-width:480px"><h2>${em ? "Editar acesso" : "Novo acesso"}</h2>
-    <form id="acForm"><label class="f">E-mail<input type="email" id="acEmail" value="${esc(em || "")}" ${em ? "readonly" : ""} required></label>
+    <form id="acForm"><label class="f">Nome<input type="text" id="acNome" maxlength="60" value="${esc(a.nome || "")}" placeholder="Nome e sobrenome" required></label>
+    <label class="f" style="margin-top:8px">E-mail<input type="email" id="acEmail" value="${esc(em || "")}" ${em ? "readonly" : ""} required></label>
     <label class="f" style="margin-top:8px">Nível<select id="acPapel"><option value="gerente">Gerente (edita tudo)</option><option value="consulta">Consulta (só vê)</option><option value="admin">Administrador (edita tudo e libera acessos)</option></select></label>
     <p class="small muted" style="margin-top:8px">A pessoa também precisa ter usuário criado no Firebase (Authentication → Usuários) com este mesmo e-mail.</p>
     <p class="small" id="acMsg" style="color:var(--danger);min-height:1.2em"></p>
     <div class="row"><span class="spacer"></span><button type="button" class="secondary" id="acCancel">Cancelar</button><button type="submit">Salvar</button></div></form></div></div>`;
   const $$ = s => host.querySelector(s);
-  $$("#acPapel").value = a.papel;
+  $$("#acPapel").value = a.papel; if (em === EMAIL) $$("#acPapel").disabled = true; // o administrador não rebaixa a si mesmo
   $$("#acCancel").onclick = () => host.innerHTML = "";
   $$("#acForm").onsubmit = async e => {
-    e.preventDefault(); const mail = $$("#acEmail").value.trim().toLowerCase(), papel = $$("#acPapel").value;
+    e.preventDefault(); const mail = $$("#acEmail").value.trim().toLowerCase(), papel = $$("#acPapel").value, nome = $$("#acNome").value.trim().replace(/\s+/g, " ");
+    if (!nome) { $$("#acMsg").textContent = "Informe o nome."; return; }
     if (!okEmail(mail)) { $$("#acMsg").textContent = "E-mail inválido."; return; }
-    try { await setDoc(doc(db, "acessos", mail), { papel, atualizadoPor: EMAIL, atualizadoEm: serverTimestamp() }); host.innerHTML = ""; }
+    try { await setDoc(doc(db, "acessos", mail), { nome, papel, atualizadoPor: EMAIL, atualizadoEm: serverTimestamp() }); host.innerHTML = ""; }
     catch (err) { $$("#acMsg").textContent = "Não foi possível salvar (" + err.code + ")."; }
   };
 }

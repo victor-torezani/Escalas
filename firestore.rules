@@ -12,7 +12,10 @@ service cloud.firestore {
     function acesso() { return get(caminhoAcesso()).data; }
     function admin() { return temAcesso() && acesso().papel == 'admin'; }
     function editor() { return temAcesso() && acesso().papel in ['admin', 'gerente']; }
-    function carimbo(d) { return d.atualizadoPor == email() && d.atualizadoEm == request.time; }
+    function carimbo(d) {
+      return d.atualizadoPor == email() && d.atualizadoEm == request.time
+        && (!('atualizadoPorNome' in d) || (d.atualizadoPorNome is string && d.atualizadoPorNome.size() <= 80));
+    }
 
     // Quem pode entrar e com qual nível. Só o administrador cria, altera ou remove.
     match /acessos/{mail} {
@@ -21,8 +24,9 @@ service cloud.firestore {
       allow create, update: if admin()
         && mail == mail.lower()
         && mail.matches('^[^@\\s]+@[^@\\s]+[.][^@\\s]+$')
-        && request.resource.data.keys().hasOnly(['papel', 'atualizadoPor', 'atualizadoEm'])
+        && request.resource.data.keys().hasOnly(['nome', 'papel', 'atualizadoPor', 'atualizadoEm'])
         && request.resource.data.papel in ['admin', 'gerente', 'consulta']
+        && (!('nome' in request.resource.data) || (request.resource.data.nome is string && request.resource.data.nome.size() <= 80))
         && carimbo(request.resource.data)
         // o administrador não rebaixa a si mesmo (evita ficar sem ninguém para administrar)
         && (mail != email() || request.resource.data.papel == 'admin');
@@ -44,7 +48,7 @@ service cloud.firestore {
     // Escala de um turno num mês: escala/{turno}__{AAAA-MM}.
     match /escala/{id} {
       function valida(d) {
-        return d.keys().hasOnly(['teamId', 'unitId', 'mes', 'dias', 'atualizadoPor', 'atualizadoEm'])
+        return d.keys().hasOnly(['teamId', 'unitId', 'mes', 'dias', 'atualizadoPor', 'atualizadoPorNome', 'atualizadoEm'])
           && d.teamId is string && d.mes is string
           && d.mes.matches('^[0-9]{4}-(0[1-9]|1[0-2])$')
           && id == d.teamId + '__' + d.mes

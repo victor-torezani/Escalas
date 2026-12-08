@@ -7,7 +7,7 @@ function restTip(n,req){ return n<req?`Faltam ${req-n} folga(s): mínimo ${req}`
 function periodEnd(){ return addDays(ui.viewStart,ui.viewWeeks*7-1); }
 function inPeriod(i){ const e=periodEnd(); return !i.dates||!i.dates.length||i.dates.some(d=>d>=ui.viewStart&&d<=e); } // sem data: alerta geral, sempre aparece
 function render(){
-  document.getElementById("subtitle").textContent=teamLabel(team())+" · regras 5x2 a partir de "+brFull(C().ruleStart);
+  document.getElementById("subtitle").textContent=teamLabel(team());
   const iss=issues(); const nErr=iss.list.filter(i=>i.sev==="erro"&&inPeriod(i)).length;
   if(window.cloudStatus) cloudStatus();
   const pb=document.getElementById("periodBar"); pb.classList.toggle("hidden",!["grade","setor","resumo","alertas"].includes(ui.tab));

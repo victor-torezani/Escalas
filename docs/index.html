@@ -34,14 +34,11 @@
       <div class="userbar nuvemonly"><span id="userInfo"></span> · <span id="syncInfo" class="small muted"></span> <button type="button" class="ghost sm" id="pwdBtn">Trocar senha</button> <button type="button" class="ghost sm" id="logoutBtn">Sair</button></div>
     </div>
     <div class="row noprint">
+      <button class="ghost" id="printBtn">Imprimir</button>
       <label class="f">Empresa<select id="compSel"></select></label>
       <label class="f">Unidade<select id="unitSel"></select></label>
       <label class="f">Turno<select id="teamSel"></select></label>
-      <button class="secondary" id="exportBtn">Exportar JSON</button>
-      <button class="secondary" id="importBtn">Importar JSON</button>
-      <button class="secondary" id="pasteBtn">Colar JSON</button>
-      <button class="ghost" id="printBtn">Imprimir</button>
-      <input type="file" id="fileInput" accept=".json,application/json" class="hidden" />
+      <button class="secondary" id="cfgBtn">Configuração</button>
     </div>
   </header>
 
@@ -55,7 +52,6 @@
     <button class="tab" data-tab="cadastros">Cadastros</button>
     <button class="tab" data-tab="regras">Regras</button>
     <button class="tab" data-tab="gerar">Gerar proposta</button>
-    <button class="tab adminonly" data-tab="acessos">Acessos</button>
   </nav>
 
   <!-- ESCALA -->
@@ -200,10 +196,21 @@
   </section>
 
   <!-- REGRAS -->
-  <section id="tab-acessos" class="card hidden">
-    <div class="row" style="justify-content:space-between"><h2 style="margin:0">Acessos</h2><button id="acNew">+ Novo acesso</button></div>
+  <section id="tab-config" class="card hidden">
+    <h2 style="margin-top:0">Configuração</h2>
+    <h3>Dados</h3>
+    <div class="row">
+      <button class="secondary" id="exportBtn">Exportar JSON</button>
+      <button class="secondary" id="importBtn">Importar JSON</button>
+      <button class="secondary" id="pasteBtn">Colar JSON</button>
+      <input type="file" id="fileInput" accept=".json,application/json" class="hidden" />
+    </div>
+    <p class="small muted">Exportar gera uma cópia de segurança de tudo (cadastros e escala). Importar ou colar <b>substitui todos os dados</b> pelos do arquivo. O arquivo exportado tem os nomes dos funcionários: guarde em local restrito.</p>
+    <div class="adminblock">
+    <div class="row" style="justify-content:space-between;margin-top:18px"><h3 style="margin:0">Acessos</h3><button id="acNew">+ Novo acesso</button></div>
     <p class="small muted">Quem pode entrar e o que pode fazer. <b>Administrador</b>: edita tudo e libera acessos. <b>Gerente</b>: edita tudo (escala, cadastros, funcionamento, regras, propostas). <b>Consulta</b>: só vê. Para entrar, a pessoa também precisa de usuário criado no Firebase (Authentication → Usuários) com o mesmo e-mail; remover o acesso aqui corta na hora.</p>
     <div id="acessosOut"></div>
+    </div>
   </section>
   <section id="tab-regras" class="card hidden">
     <h2>Regras aplicadas e base legal</h2>
@@ -245,8 +252,7 @@
 
       <tr><td><b>Domingos</b></td>
         <td><div class="formgrid"><label class="f">Homens: 1 domingo de folga a cada (semanas)<input type="number" id="cSunM" min="1" max="8" /></label>
-        <label class="f">Mulheres: 1 domingo de folga a cada (semanas)<input type="number" id="cSunF" min="1" max="8" /></label>
-        <label class="f">Sexo não informado segue a regra<select id="cUnk"><option value="F">Feminina (mais restritiva)</option><option value="M">Masculina</option></select></label></div>
+        <label class="f">Mulheres: 1 domingo de folga a cada (semanas)<input type="number" id="cSunF" min="1" max="8" /></label></div>
         <div class="small muted">Padrão da empresa: homens a cada 4 semanas, mulheres a cada 2. Se o enquadramento for "comércio em geral", homens a cada 3.</div></td>
         <td class="small">• <b>Portaria MTE 2.041/2026, art. 4º, § 5º</b>: repouso coincidindo com o domingo ao menos uma vez a cada 4 semanas (demais atividades); no comércio em geral, a cada 3 semanas.<br>
         • <b>Lei nº 10.101/2000, art. 6º, parágrafo único</b> (comércio: 1 domingo a cada 3 semanas). <a href="https://www.planalto.gov.br/ccivil_03/leis/l10101.htm" target="_blank">Planalto</a><br>

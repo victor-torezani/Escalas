@@ -17,7 +17,6 @@ function computeIssues(tid){
     const rot=isRotated(e);
     const S=d=>stat(e,d);
     // sexo
-    if(!e.sex&&rot) add("aviso",e,"cadastro","Sexo não informado: usando a regra de domingos "+(cfg.unknownSexAs==="F"?"feminina (a cada 2 semanas)":"masculina")+".",[]);
     // 1) dias seguidos
     let run=[];
     const flush=()=>{ const mx=run.length&&run[0]<start?Math.max(6,cfg.maxConsecutive):cfg.maxConsecutive; // sequência que começou no 6x1 (transição): limite legal de 6

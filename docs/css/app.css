@@ -145,6 +145,8 @@ body.locked .container{display:none}
 .nuvemonly,.adminonly{display:none!important}
 body.nuvem .nuvemonly{display:block!important}
 body.nuvem.papel-admin .adminonly{display:inline-block!important}
+.adminblock{display:none}
+body.nuvem.papel-admin .adminblock{display:block}
 .userbar{margin-top:4px;font-size:.85rem}
 #syncInfo.ok{color:var(--success)} #syncInfo.err{color:var(--danger)} #syncInfo.warn{color:#b45309}
 body.nuvem.papel-consulta #importBtn,body.nuvem.papel-consulta #pasteBtn,body.nuvem.papel-consulta #resetBtn{display:none}

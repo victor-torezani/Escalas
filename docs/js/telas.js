@@ -5,7 +5,7 @@ function render(){
   document.getElementById("subtitle").textContent=teamLabel(team())+" · regras 5x2 a partir de "+brFull(C().ruleStart);
   const iss=issues(); const nErr=iss.list.filter(i=>i.sev==="erro"&&i.post).length;
   const b=document.getElementById("alertBadge"); b.textContent=nErr; b.className="badge "+(nErr?"b-err":"b-ok");
-  ({grade:renderGrade,setor:renderSector,resumo:renderResumo,alertas:renderAlerts,gerar:renderGen,funcionamento:renderFunc,cadastros:renderCad,regras:renderRules,acessos:()=>{}})[ui.tab]();
+  ({grade:renderGrade,setor:renderSector,resumo:renderResumo,alertas:renderAlerts,gerar:renderGen,funcionamento:renderFunc,cadastros:renderCad,regras:renderRules,config:()=>{}})[ui.tab]();
 }
 function empLabel(e){
   const sx=e.sex==="F"?'<span class="sexF" title="Feminino">♀</span>':e.sex==="M"?'<span class="sexM" title="Masculino">♂</span>':'<span class="sexU" title="Sexo não informado">?</span>';
@@ -284,7 +284,7 @@ function renderRules(){
   const c=C();
   const set=(id,v)=>document.getElementById(id).value=v;
   set("cStart",c.ruleStart);set("cWeekMode",c.weekMode);set("cRests",c.restsPerWeek);set("cPreRests",c.preRestsPerWeek);set("cMaxConsec",c.maxConsecutive);
-  set("cSunM",c.sundayWeeks.M);set("cSunF",c.sundayWeeks.F);set("cUnk",c.unknownSexAs);set("cConsec",c.consecutiveOffs);set("cClosedRest",c.closedCountsAsRest?"1":"0");set("c8h24",c.use8h24?"1":"0");
+  set("cSunM",c.sundayWeeks.M);set("cSunF",c.sundayWeeks.F);set("cConsec",c.consecutiveOffs);set("cClosedRest",c.closedCountsAsRest?"1":"0");set("c8h24",c.use8h24?"1":"0");
   if(document.getElementById("savedInfo")) document.getElementById("savedInfo").textContent=NUVEM_ON?"Os dados ficam no banco de dados (Firebase), compartilhados entre os usuários.":state.savedAt?"Último salvamento neste navegador: "+new Date(state.savedAt).toLocaleString("pt-BR"):"";
 }
 
@@ -345,7 +345,7 @@ function editEmployee(id){
    <h2>${isNew?"Novo funcionário":"Editar funcionário"}</h2>
    <div class="formgrid">
     <label class="f">Nome<input id="mName" value="${esc(e.name)}"></label>
-    <label class="f">Sexo<select id="mSex"><option value="">Não informado</option><option value="F" ${e.sex==="F"?"selected":""}>Feminino</option><option value="M" ${e.sex==="M"?"selected":""}>Masculino</option></select></label>
+    <label class="f">Sexo<select id="mSex"><option value="" disabled ${!e.sex?"selected":""}>Selecione</option><option value="F" ${e.sex==="F"?"selected":""}>Feminino</option><option value="M" ${e.sex==="M"?"selected":""}>Masculino</option></select></label>
     <label class="f">Tipo de contrato<select id="mType">${Object.entries(TYPES).map(([k,v])=>`<option value="${k}" ${(e.type||"CLT")===k?"selected":""}>${v}</option>`).join("")}</select></label>
     <label class="f">Turno<select id="mTeam">${state.teams.map(t=>`<option value="${t.id}" ${t.id===e.teamId?"selected":""}>${esc(teamLabel(t))}</option>`).join("")}</select></label>
     <label class="f">Situação<span class="row" style="min-height:34px;border:1px solid var(--border);border-radius:8px;padding:0 10px"><input type="checkbox" id="mOff" ${e.active===false?"checked":""}> desligado</span></label>
@@ -373,6 +373,7 @@ function editEmployee(id){
     state.employees=state.employees.filter(x=>x.id!==e.id); for(const d in state.schedule) delete state.schedule[d][e.id]; host.innerHTML=""; changed(); };
   $("#mSave").onclick=()=>{
     e.name=$("#mName").value.trim(); if(!e.name){uiAlert("Informe o nome.");return;}
+    if(!$("#mSex").value){uiAlert("Informe o sexo: define a regra de domingos (homens 1 a cada "+C().sundayWeeks.M+" semanas, mulheres 1 a cada "+C().sundayWeeks.F+").");return;}
     e.sex=$("#mSex").value; e.type=$("#mType").value; e.teamId=$("#mTeam").value; e.notes=$("#mNotes").value; e.active=!$("#mOff").checked;
     const checked=[...host.querySelectorAll("#mPos input[type=checkbox]:checked")].map(x=>x.value);
     const prim=host.querySelector("input[name=mPrim]:checked")?.value;

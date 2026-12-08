@@ -74,6 +74,8 @@ function init(){
   document.getElementById("tabs").onclick=e=>{const b=e.target.closest(".tab");if(!b)return;ui.tab=b.dataset.tab;
     document.querySelectorAll(".tab").forEach(x=>x.classList.toggle("active",x===b));
     document.querySelectorAll("section[id^=tab-]").forEach(s=>s.classList.toggle("hidden",s.id!=="tab-"+ui.tab)); closePop(); render();};
+  document.getElementById("cfgBtn").onclick=()=>{ ui.tab="config"; document.querySelectorAll(".tab").forEach(x=>x.classList.remove("active"));
+    document.querySelectorAll("section[id^=tab-]").forEach(s=>s.classList.toggle("hidden",s.id!=="tab-config")); closePop(); render(); };
   document.getElementById("prevBtn").onclick=()=>{ui.viewStart=addDays(ui.viewStart,-7);render();};
   document.getElementById("nextBtn").onclick=()=>{ui.viewStart=addDays(ui.viewStart,7);render();};
   document.getElementById("goStartBtn").onclick=()=>{ui.viewStart=weekStartOf(C().ruleStart);render();};
@@ -165,7 +167,7 @@ function init(){
   document.getElementById("teamList").onchange=e=>{const i=e.target.closest("[data-ren]");if(!i)return;const [k,id]=i.dataset.ren.split("|");state[k].find(x=>x.id===id).name=i.value;populateTeams();changed();};
   // regras
   const cfgMap={cStart:v=>C().ruleStart=v,cWeekMode:v=>C().weekMode=v,cRests:v=>C().restsPerWeek=+v,cPreRests:v=>C().preRestsPerWeek=+v,cMaxConsec:v=>C().maxConsecutive=+v,
-    cSunM:v=>C().sundayWeeks.M=+v,cSunF:v=>C().sundayWeeks.F=+v,cUnk:v=>C().unknownSexAs=v,cConsec:v=>C().consecutiveOffs=v,cClosedRest:v=>C().closedCountsAsRest=v==="1",c8h24:v=>C().use8h24=v==="1"};
+    cSunM:v=>C().sundayWeeks.M=+v,cSunF:v=>C().sundayWeeks.F=+v,cConsec:v=>C().consecutiveOffs=v,cClosedRest:v=>C().closedCountsAsRest=v==="1",c8h24:v=>C().use8h24=v==="1"};
   for(const [id,fn] of Object.entries(cfgMap)) document.getElementById(id).onchange=e=>{if(e.target.value==="")return;fn(e.target.value);changed();};
   if(document.getElementById("resetBtn")) document.getElementById("resetBtn").onclick=async ()=>{if(!(await uiConfirm("Apagar todos os dados deste navegador e voltar aos dados iniciais? Exporte antes se quiser guardar.")))return;try{localStorage.removeItem(STORAGE_KEY);}catch(e){} state=defaults(SEED?clone(SEED):{});ui.team=state.teams[0].id;populateTeams();changed();};
   // gerar

@@ -54,8 +54,8 @@ function getState(){ return state; }
 function setState(s){ state=s; }
 function clone(o){return JSON.parse(JSON.stringify(o));}
 function defaults(s){
-  s.config=Object.assign({ruleStart:"2026-12-16",weekMode:"mon",maxConsecutive:5,sundayWeeks:{M:4,F:2},unknownSexAs:"F",restsPerWeek:2,preRestsPerWeek:1,use8h24:false,closedCountsAsRest:true,consecutiveOffs:"prefer",companyName:""},s.config||{});
-  s.config.sundayWeeks=Object.assign({M:4,F:2},s.config.sundayWeeks||{});
+  s.config=Object.assign({ruleStart:"2026-12-16",weekMode:"mon",maxConsecutive:5,sundayWeeks:{M:4,F:2},restsPerWeek:2,preRestsPerWeek:1,use8h24:false,closedCountsAsRest:true,consecutiveOffs:"prefer",companyName:""},s.config||{});
+  delete s.config.unknownSexAs; s.config.sundayWeeks=Object.assign({M:4,F:2},s.config.sundayWeeks||{});
   for(const k of ["teams","positions","employees"]) if(!Array.isArray(s[k])) s[k]=[];
   if(!s.schedule||typeof s.schedule!=="object") s.schedule={};
   if(!s.demandOverrides) s.demandOverrides={};
@@ -129,7 +129,7 @@ function stat(e,d){ // T F FC FE AF X NA ""
   return en?en.s:"";
 }
 function isRest(s){return s==="F"||(s==="X"&&C().closedCountsAsRest);}
-function sunWeeks(e){const sx=e.sex||C().unknownSexAs;return C().sundayWeeks[sx]||2;}
+function sunWeeks(e){return C().sundayWeeks[e.sex]||C().sundayWeeks.F;} // o sexo é obrigatório no cadastro
 function primaryPos(e){return e.positions?.[0]||null;}
 function demandFor(tid,pid,d){
   const cl=closureFor(tid,d); if(cl&&cl.closed) return 0;

@@ -1,0 +1,14 @@
+# Dados reais nunca vão para o repositório (ele é público)
+*.json
+!docs/**/*.json
+*.xlsx
+*.xls
+*.csv
+Escala 5x2.html
+
+# Sistema / editores
+.DS_Store
+Thumbs.db
+desktop.ini
+.vscode/
+node_modules/

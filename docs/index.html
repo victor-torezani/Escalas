@@ -1,0 +1,270 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Escala de Trabalho</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 32 32%22%3E%3Crect x=%223%22 y=%225%22 width=%2226%22 height=%2224%22 rx=%224%22 fill=%22%231a5fa8%22/%3E%3Crect x=%223%22 y=%225%22 width=%2226%22 height=%227%22 rx=%224%22 fill=%22%23123f72%22/%3E%3C/svg%3E" />
+<link rel="stylesheet" href="css/app.css" />
+</head>
+<body>
+<div class="container">
+  <header>
+    <div>
+      <h1>Escala de Trabalho</h1>
+      <div class="muted" id="subtitle"></div>
+    </div>
+    <div class="row noprint">
+      <label class="f">Empresa<select id="compSel"></select></label>
+      <label class="f">Unidade<select id="unitSel"></select></label>
+      <label class="f">Turno<select id="teamSel"></select></label>
+      <button class="secondary" id="exportBtn">Exportar JSON</button>
+      <button class="secondary" id="importBtn">Importar JSON</button>
+      <button class="secondary" id="pasteBtn">Colar JSON</button>
+      <button class="ghost" id="printBtn">Imprimir</button>
+      <input type="file" id="fileInput" accept=".json,application/json" class="hidden" />
+    </div>
+  </header>
+
+  <div id="reviewBar" class="hidden noprint"></div>
+  <nav class="tabs noprint" id="tabs">
+    <button class="tab active" data-tab="grade">Escala</button>
+    <button class="tab" data-tab="setor">Por setor</button>
+    <button class="tab" data-tab="resumo">Funcionários</button>
+    <button class="tab" data-tab="alertas">Alertas <span class="badge b-err" id="alertBadge">0</span></button>
+    <button class="tab" data-tab="funcionamento">Funcionamento</button>
+    <button class="tab" data-tab="cadastros">Cadastros</button>
+    <button class="tab" data-tab="regras">Regras</button>
+    <button class="tab" data-tab="gerar">Gerar proposta</button>
+  </nav>
+
+  <!-- ESCALA -->
+  <section id="tab-grade" class="card">
+    <div class="row noprint" style="margin-bottom:10px">
+      <button class="secondary sm" id="prevBtn">← Semana</button>
+      <label class="f">A partir de<input type="date" id="viewStart" /></label>
+      <label class="f">Semanas<select id="viewWeeks"><option>1</option><option>2</option><option>3</option><option selected>4</option><option>5</option><option>6</option><option>8</option></select></label>
+      <button class="secondary sm" id="nextBtn">Semana →</button>
+      <button class="ghost sm" id="goStartBtn">Ir para 16/12</button>
+      <button class="secondary sm" id="pullBtn" title="Trazer, em caso excepcional, um funcionário de outro turno ou unidade">+ Puxar de outro turno</button>
+      <button class="secondary sm" id="lockModeBtn" title="Liga/desliga: cada clique trava ou destrava a célula (atalho: Shift+clique)">🔒 Travar células: não</button>
+      <label class="row small"><input type="checkbox" id="showInactive" /> mostrar desligados</label>
+      <label class="row small"><input type="checkbox" id="showCoverage" checked /> mostrar cobertura</label>
+      <span class="spacer"></span>
+      <span id="gradeStats" class="row"></span>
+    </div>
+    <div class="grid-wrap"><table class="grid" id="grid"></table></div>
+    <div class="legend">
+      <span><span class="cell" style="background:#16a085;color:#fff">SAL</span>trabalho (posição)</span>
+      <span><span class="cell" style="background:#16a085;color:#fff;opacity:.5">SAL</span>escala anterior (6x1)</span>
+      <span><span class="cell s-F">F</span>folga (repouso semanal)</span>
+      <span><span class="cell s-FC">FC</span>folga compensatória</span>
+      <span><span class="cell s-FE">FÉR</span>férias</span>
+      <span><span class="cell s-AF">AF</span>afastamento</span>
+      <span><span class="cell s-X">FECH</span>loja fechada</span>
+      <span><span class="cell s-empty" style="border:1px solid #e5e7eb">·</span>sem definição</span>
+      <span><span class="cell" style="background:#dbe7f3;color:#1f4e79;font-size:.62rem">↗BRÁ</span>trabalha em outro turno</span>
+      <span><span class="cell alertmark" style="background:#c0392b;color:#fff;box-shadow:0 0 0 2px var(--danger),inset 0 0 0 2px #fff">CHA</span><b style="color:var(--danger)">borda vermelha + “!” amarelo</b>: dia com alerta de regra (passe o mouse para ver o motivo; lista completa na aba Alertas)</span>
+      <span><span class="cell" style="background:#16a085;color:#fff;box-shadow:inset 0 0 0 2px #1f2937">SAL</span>🔒 travada: o gerador não altera</span>
+      <span><span class="cell" style="background:#16a085;color:#fff;outline:2px dashed #7c3aed;outline-offset:-1px">SAL</span>alterada pela proposta em revisão</span>
+      <span><span class="cell s-NA"> </span>desligado</span>
+    </div>
+    <div class="legend" style="margin-top:2px">Travar: com "🔒 Travar células" ligado (ou Shift+clique) clique na célula, no cabeçalho do dia (dia inteiro) ou no nome (linha toda). Linha azul vertical = início da 5x2; linha cinza = início de cada semana.</div>
+  </section>
+
+  <!-- POR SETOR -->
+  <section id="tab-setor" class="card hidden">
+    <div class="row noprint" style="margin-bottom:10px">
+      <button class="secondary sm" id="sPrev">← Semana</button>
+      <label class="f">Semana iniciando em<input type="date" id="sStart" /></label>
+      <button class="secondary sm" id="sNext">Semana →</button>
+      <span class="muted small">Formato da planilha: quem trabalha em cada setor e quem folga. Bom para imprimir e divulgar.</span>
+    </div>
+    <div id="sectorOut"></div>
+  </section>
+
+  <!-- RESUMO -->
+  <section id="tab-resumo" class="card hidden">
+    <div class="row noprint" style="margin-bottom:10px">
+      <label class="f">Período: de<input type="date" id="rFrom" /></label>
+      <label class="f">Semanas<select id="rWeeks"><option>2</option><option>3</option><option selected>4</option><option>6</option><option>8</option></select></label>
+      <span class="muted small">Folgas por semana: o número é das folgas definidas na escala; "fech./feriado" são dias de feriado ou unidade fechada (contam como descanso). Verde = semana cumpre o mínimo.</span>
+    </div>
+    <div style="overflow:auto"><table class="list" id="resumoTable"></table></div>
+  </section>
+
+  <!-- ALERTAS -->
+  <section id="tab-alertas" class="card hidden">
+    <div class="row" id="alertStats" style="margin-bottom:10px"></div>
+    <div class="row noprint" style="margin-bottom:8px">
+      <label class="f">Funcionário<select id="aEmp"><option value="">Todos</option></select></label>
+      <label class="f">Gravidade<select id="aSev"><option value="">Todas</option><option value="erro">Erros</option><option value="aviso">Avisos</option><option value="info">Informações</option></select></label>
+      <label class="f">Período<select id="aScope"><option value="post">A partir do início das regras</option><option value="all">Tudo (inclui 6x1 anterior)</option></select></label>
+    </div>
+    <div id="alertList"></div>
+  </section>
+
+  <!-- GERAR -->
+  <section id="tab-gerar" class="card hidden">
+    <h2>Gerar proposta automática de folgas</h2>
+    <div class="formgrid" style="max-width:900px;margin-bottom:8px">
+      <label class="f">Método<select id="gMethod"><option value="opt">Otimizado (HiGHS)</option><option value="fast">Rápido (aproximado)</option></select></label>
+      <label class="f">Tempo máximo<select id="gTime"><option value="20">20 s</option><option value="45" selected>45 s</option><option value="90">90 s</option><option value="180">3 min</option></select></label>
+    </div>
+    <p class="muted small">Escolhe as duas folgas de cada funcionário (CLT) por semana de controle, tentando cobrir a demanda de cada posição e respeitando: máximo de dias seguidos (inclusive com o histórico antes de 16/12), domingos de folga por sexo, férias/afastamentos e loja fechada. Depois distribui as posições do dia. Células travadas (🔒) nunca são alteradas. Entram os funcionários CLT ativos; extras, intermitentes e puxados de outros turnos são escalados à mão (mas contam na cobertura).<br><b>Otimizado</b>: modelo matemático resolvido pelo HiGHS (embutido no arquivo, funciona sem internet). Encontra a escala com menos posições descobertas e, depois, com mais folgas seguidas e menos uso de posição secundária. Se o tempo acabar, usa a melhor encontrada. <b>Rápido</b>: o método anterior, instantâneo e aproximado.</p>
+    <div class="formgrid" style="max-width:900px">
+      <label class="f">Primeira semana<select id="gWeek"></select></label>
+      <label class="f">Quantidade de semanas<select id="gWeeks"><option>1</option><option>2</option><option>3</option><option selected>4</option><option>6</option><option>8</option></select></label>
+      <label class="f">Células preenchidas e não travadas<select id="gOverwrite"><option value="overwrite">Podem ser alteradas</option><option value="keep">Manter (como se travadas)</option></select></label>
+      <label class="f">Rotação entre unidades e turnos<select id="gRot"><option value="no">Não permitir</option><option value="yes">Permitir só se necessário (otimiza a empresa toda)</option></select></label>
+      <label class="f">Folgas da semana<select id="gConsec"><option value="prefer">Preferir seguidas</option><option value="require">Sempre seguidas</option><option value="any">Indiferente</option></select></label>
+    </div>
+    <div id="capOut" class="note"></div>
+    <div class="row" style="margin:6px 0 4px"><button class="secondary" id="diagBtn">Como fechar a conta? (sugestões)</button><span class="small muted" id="diagHint">Analisa o turno e o período escolhidos acima, com a escala que está na tela (inclusive a proposta em revisão).</span></div>
+    <div id="diagOut"></div>
+    <div class="row" style="margin-top:12px">
+      <button class="success" id="genBtn">Gerar proposta</button>
+      <button class="ghost" id="clearBtn">Limpar período (exceto travadas)</button>
+      <button class="ghost" id="lockBtn">Travar período</button>
+      <button class="ghost" id="unlockBtn">Destravar período</button>
+    </div>
+    <div id="genOut" style="margin-top:12px"></div>
+    <div id="reviewList" style="margin-top:8px"></div>
+    <h2 style="margin-top:22px">Copiar semanas</h2>
+    <p class="muted small">Copia trabalho, folgas, posições (inclusive acúmulo) e horários do dia de uma ou mais semanas para outras do mesmo turno. Férias e afastamentos não são copiados. Células travadas no destino nunca são alteradas. Use "repetir" para replicar um ciclo (ex.: 4 semanas repetidas 3 vezes).</p>
+    <div class="formgrid" style="max-width:1000px">
+      <label class="f">Semana de origem<select id="cpFrom"></select></label>
+      <label class="f">Semanas de origem<select id="cpN"><option>1</option><option>2</option><option>3</option><option>4</option><option>5</option><option>6</option></select></label>
+      <label class="f">Colar a partir de<select id="cpTo"></select></label>
+      <label class="f">Repetir<select id="cpRep"><option>1</option><option>2</option><option>3</option><option>4</option><option>6</option><option>8</option><option>12</option></select></label>
+      <label class="f">Células preenchidas no destino<select id="cpOverwrite"><option value="keep">Manter</option><option value="overwrite">Substituir (exceto travadas)</option></select></label>
+    </div>
+    <div class="row" style="margin-top:10px"><button id="copyBtn">Copiar</button><span id="copyOut" class="small muted"></span></div>
+  </section>
+
+  <!-- FUNCIONAMENTO -->
+  <section id="tab-funcionamento" class="hidden">
+    <div class="card">
+      <h2>Dias de funcionamento de cada turno</h2>
+      <div style="overflow:auto"><table class="list" id="openTable"></table></div>
+    </div>
+    <div class="card">
+      <div class="row"><h2 style="margin:0">Calendário: feriados, aberturas e fechamentos</h2><span class="spacer"></span>
+        <button class="secondary sm" id="calPrev">← Mês</button><input type="month" id="calMonth" class="hidden"><b id="calMonthLabel" style="min-width:150px;text-align:center;cursor:pointer" title="Escolher mês"></b><button class="secondary sm" id="calNext">Mês →</button>
+        <button class="ghost sm" id="calHolBtn">Carregar feriados de SP (2026–2027)</button></div>
+      <div style="overflow:auto"><table class="list cal" id="calTable"></table></div>
+    </div>
+  </section>
+
+  <!-- CADASTROS -->
+  <section id="tab-cadastros" class="hidden">
+    <div class="card">
+      <div class="row"><h2 style="margin:0">Funcionários</h2><span class="spacer"></span><button id="addEmpBtn">+ Funcionário</button></div>
+      <p class="muted small">A primeira posição marcada é a principal. Todos seguem a escala padrão da aba Regras. Para quem saiu, marque "desligado" no cadastro: o histórico fica guardado.</p>
+      <div style="overflow:auto"><table class="list" id="empTable"></table></div>
+    </div>
+    <div class="card">
+      <div class="row"><h2 style="margin:0">Posições e demanda por dia</h2><span class="spacer"></span><button id="addPosBtn">+ Posição</button></div>
+      <p class="muted small">Quantidade de pessoas necessárias em cada posição por dia da semana (turno selecionado). Para um dia específico, use "Ajustes de demanda por data".</p>
+      <div style="overflow:auto"><table class="list" id="posTable"></table></div>
+      <h3>Ajustes de demanda por data</h3>
+      <div class="row small"><input type="date" id="ovDate" /><select id="ovPos"></select><input type="number" id="ovQty" min="0" value="0" /><button class="sm" id="addOvBtn">Adicionar ajuste</button></div>
+      <div id="ovList" style="margin-top:6px"></div>
+    </div>
+
+    <div class="card">
+      <div class="row"><h2 style="margin:0">Empresas, unidades e turnos</h2><span class="spacer"></span><button class="secondary sm" id="addCompBtn">+ Empresa</button></div>
+      <p class="muted small">Cada turno tem sua própria escala, posições e demanda. Funcionários pertencem a um turno.</p>
+      <div id="teamList"></div>
+    </div>
+  </section>
+
+  <!-- REGRAS -->
+  <section id="tab-regras" class="card hidden">
+    <h2>Regras aplicadas e base legal</h2>
+    <p class="muted small">Cada linha mostra o que a aplicação confere, o valor usado e de onde vem a regra. Os links do DOU e do STF foram montados a partir dos identificadores oficiais; se algum não abrir, busque pelo número do ato no site indicado. Conferir tudo com o advogado/contador.</p>
+    <div style="overflow:auto"><table class="list rules">
+      <thead><tr><th style="width:18%">Tema</th><th style="width:30%">O que a aplicação confere</th><th>Base legal e fontes</th></tr></thead>
+      <tbody>
+      <tr><td><b>Início da 5x2 e semana de controle</b></td>
+        <td><div class="formgrid"><label class="f">Início das regras 5x2<input type="date" id="cStart" /></label>
+        <label class="f">Semana de controle começa<select id="cWeekMode"><option value="start">No dia do início das regras</option><option value="sun">No domingo</option><option value="mon">Na segunda-feira</option></select></label></div>
+        <div class="small muted">Padrão: <b>segunda a domingo</b>, a mesma semana que a Portaria usa para pagamento. Antes do início vale o 6x1 (1 folga por semana); a semana que mistura os dois regimes (14 a 20/12) exige 1 folga.</div></td>
+        <td class="small">• <b>EC nº 141/2026</b> (16/10/2026), art. 1º (CF, art. 7º, XIII e XV) e arts. 6º e 10: dois repousos semanais e 42h semanais 2 meses após a publicação (16/12/2026); 40h um ano depois. <a href="https://www.planalto.gov.br/ccivil_03/constituicao/emendas/emc/emc141.htm" target="_blank">Planalto</a><br>
+        • <b>Decreto nº 13.173/2026</b> (19/11/2026): regulamenta a EC. <a href="https://legis.senado.leg.br/norma/44456556/publicacao/44457388" target="_blank">Senado (texto)</a><br>
+        • <b>Portaria MTE nº 2.041/2026</b> (DOU 23/11/2026, ed. extra, Seção 1, p. 1–2; retificada no DOU de 25/11/2026). <b>Art. 12</b>: para fins de pagamento do repouso, semana é o período de segunda a domingo; falta injustificada na semana faz perder a remuneração do repouso. <a href="https://www.in.gov.br/web/dou/-/portaria-mte-n-2.041-de-19-de-novembro-de-2026-745783275" target="_blank">DOU</a></td></tr>
+
+      <tr><td><b>Duas folgas por semana</b></td>
+        <td><div class="formgrid"><label class="f">Folgas por semana (5x2)<input type="number" id="cRests" min="1" max="3" /></label>
+        <label class="f">Folgas por semana antes (6x1)<input type="number" id="cPreRests" min="1" max="2" /></label>
+        <label class="f">Loja fechada conta como folga<select id="cClosedRest"><option value="1">Sim</option><option value="0">Não</option></select></label></div></td>
+        <td class="small">• <b>CF, art. 7º, XV</b> (redação da EC 141): repouso semanal remunerado de 2 dias, um preferencialmente aos domingos. <a href="https://www.planalto.gov.br/ccivil_03/constituicao/constituicao.htm" target="_blank">Constituição</a><br>
+        • <b>Portaria MTE 2.041/2026, art. 4º, caput</b>: dois repousos de 24 horas consecutivas cada, um preferencialmente no domingo, concedidos em cada semana de trabalho.<br>
+        • <b>Compensação entre semanas</b> só por convenção/acordo coletivo: CF, art. 7º, § 2º (EC 141) e Portaria 2.041, art. 4º, §§ 3º e 4º (média de 2 repousos no mês-calendário); alterada pela Portaria MTE 2.141/2026 (§§ 6º e 7º). <a href="https://www.gov.br/trabalho-e-emprego/pt-br/assuntos/legislacao/portarias-1/portarias-vigentes-3/PortariaMTE2.141de2026formatada.pdf" target="_blank">Portaria 2.141 (MTE)</a><br>
+        • Feriado que coincide com a folga não gera pagamento acumulado (Portaria 2.041). <a href="https://www.legisweb.com.br/noticia/?id=34928" target="_blank">resumo LegisWeb</a></td></tr>
+
+      <tr><td><b>Máximo de dias seguidos de trabalho</b></td>
+        <td><div class="formgrid"><label class="f">Máx. dias seguidos de trabalho<input type="number" id="cMaxConsec" min="1" max="10" /></label></div>
+        <div class="small muted">Conferido em qualquer sequência, inclusive na virada de semana e do 6x1 para o 5x2. <b>Limite interno de 5 dias</b> adotado até alinhamento com o advogado; o limite da jurisprudência é 6 (o 7º dia seguido é irregular). <b>Transição:</b> sequência que começou ainda no 6x1 (antes de 16/12) usa o limite legal de 6; o limite de 5 vale para sequências iniciadas no 5x2.</div></td>
+        <td class="small">• <b>OJ nº 410 da SBDI-1 do TST</b> (2010): viola o art. 7º, XV, da CF a concessão do repouso semanal após o 7º dia consecutivo de trabalho, com pagamento em dobro. Vale para qualquer escala, com ou sem acordo coletivo; os tribunais não aceitam afastar por norma coletiva.<br>
+        • <b>TST, Tema 265</b> (reafirmação de jurisprudência, RR-0021028-71.2022.5.04.0404): confirma a OJ 410. <a href="https://portal.trt3.jus.br/internet/jurisprudencia/incidentes-suscitados-irr-iac-arginc-tst/downloads/tema-265-reafirmacao-de-jurisprudencia.pdf" target="_blank">acórdão (TRT3)</a> · <a href="https://portal.trt3.jus.br/internet/conheca-o-trt/comunicacao/noticias-juridicas/trt-decide-repouso-semanal-remunerado-deve-ser-concedido-apos-no-maximo-6-dias-consecutivos-de-trabalho" target="_blank">notícia TRT3 (2025)</a><br>
+        • <b>Portaria MTE 2.041/2026, art. 4º, § 3º</b> (retificado no DOU de 25/11/2026): "garantido o gozo de ao menos um dos repousos no período máximo de seis dias consecutivos de trabalho". <i>Atenção:</i> este parágrafo trata do regime de compensação por convenção/acordo coletivo; na regra geral o limite vem da OJ 410. <a href="https://atlaspublico.com.br/regulacao/dou/retificacao-941912" target="_blank">retificação</a><br>
+        • CLT, art. 67 (descanso semanal de 24h consecutivas). <a href="https://www.planalto.gov.br/ccivil_03/decreto-lei/del5452.htm" target="_blank">CLT</a></td></tr>
+
+      <tr><td><b>Folgas seguidas ou separadas</b></td>
+        <td><div class="formgrid"><label class="f">Folgas da semana<select id="cConsec"><option value="prefer">Preferir seguidas (informação se separadas)</option><option value="require">Exigir seguidas (política interna)</option><option value="any">Indiferente</option></select></label></div>
+        <div class="small muted">A lei não exige folgas seguidas: "exigir" é só política interna. Folgas separadas são permitidas, desde que as duas fiquem na mesma semana.</div></td>
+        <td class="small">• <b>Portaria MTE 2.041/2026, art. 4º</b>: os dois repousos podem ser concedidos em dias consecutivos ou não, desde que em cada semana de trabalho (ressalvada a compensação por convenção/acordo coletivo). <a href="https://www.legisweb.com.br/noticia/?id=34928" target="_blank">resumo LegisWeb</a> · <a href="https://www.legisweb.com.br/noticia/?id=34932" target="_blank">resumo MTE/LegisWeb</a><br>
+        • Cada repouso é de <b>24 horas consecutivas</b> e <b>não substitui o intervalo entre jornadas</b> (Portaria 2.041). Na prática, folga isolada = 24h + 11h sem trabalho.<br>
+        • <b>CLT, art. 66</b> (11h entre jornadas) e <b>Súmula 110 do TST</b> (as horas que faltarem do intervalo de 11h somadas ao repouso de 24h são pagas como extras). <a href="https://www.planalto.gov.br/ccivil_03/decreto-lei/del5452.htm" target="_blank">CLT</a></td></tr>
+
+      <tr><td><b>Domingos</b></td>
+        <td><div class="formgrid"><label class="f">Homens: 1 domingo de folga a cada (semanas)<input type="number" id="cSunM" min="1" max="8" /></label>
+        <label class="f">Mulheres: 1 domingo de folga a cada (semanas)<input type="number" id="cSunF" min="1" max="8" /></label>
+        <label class="f">Sexo não informado segue a regra<select id="cUnk"><option value="F">Feminina (mais restritiva)</option><option value="M">Masculina</option></select></label></div>
+        <div class="small muted">Padrão da empresa: homens a cada 4 semanas, mulheres a cada 2. Se o enquadramento for "comércio em geral", homens a cada 3.</div></td>
+        <td class="small">• <b>Portaria MTE 2.041/2026, art. 4º, § 5º</b>: repouso coincidindo com o domingo ao menos uma vez a cada 4 semanas (demais atividades); no comércio em geral, a cada 3 semanas.<br>
+        • <b>Lei nº 10.101/2000, art. 6º, parágrafo único</b> (comércio: 1 domingo a cada 3 semanas). <a href="https://www.planalto.gov.br/ccivil_03/leis/l10101.htm" target="_blank">Planalto</a><br>
+        • <b>CLT, art. 386</b> e <b>Portaria 2.041, art. 5º, § 3º</b>: para mulheres, escala de revezamento quinzenal que favoreça o repouso dominical. <a href="https://www.planalto.gov.br/ccivil_03/decreto-lei/del5452.htm" target="_blank">CLT</a><br>
+        • Escala de revezamento dos domingos organizada mensalmente, sujeita à fiscalização (Portaria 2.041).<br>
+        • A <b>Portaria MTE 2.141/2026</b> (02/12/2026, DOU 03/12) não alterou a regra de domingos. <a href="https://www.gov.br/trabalho-e-emprego/pt-br/assuntos/legislacao/portarias-1/portarias-vigentes-3/PortariaMTE2.141de2026formatada.pdf" target="_blank">MTE</a></td></tr>
+
+      <tr><td><b>Jornada e horas</b></td>
+        <td><div class="formgrid"><label class="f">Jornada diária máxima<select id="c8h24"><option value="0">8h00</option><option value="1">8h24 (liminar STF, transição)</option></select></label></div>
+        <div class="small muted"><b>Horários não são cadastrados por enquanto</b>: todos seguem a escala padrão desta aba, e a aplicação não confere horas, intervalo nem trabalho noturno. Quando alguém é puxado para outro turno, aparece um aviso para conferir as 11h entre jornadas.</div></td>
+        <td class="small">• <b>CF, art. 7º, XIII</b> (redação da EC 141): 8h diárias e 40h semanais; transição de 42h (EC, arts. 6º e 7º).<br>
+        • <b>Liminar do STF</b> (Min. Flávio Dino, 12/11/2026, ADIs 8041 e 8042): permite distribuir as 42h em 5 dias de até 8h24 na transição, ainda sujeita ao plenário. <a href="https://noticias.stf.jus.br/?p=167784" target="_blank">STF</a><br>
+        • <b>CLT, art. 66</b> (11h entre jornadas), <b>art. 71</b> (1h de intervalo acima de 6h; 15 min entre 4h e 6h) e <b>art. 73</b> (noturno 22h–5h: adicional de 20% e hora de 52min30s). <a href="https://www.planalto.gov.br/ccivil_03/decreto-lei/del5452.htm" target="_blank">CLT</a><br>
+        • Portaria 2.041: o repouso não substitui o intervalo entre jornadas (24h por folga + 11h).<br>
+        • Divisores do salário-hora: 210 (42h) e 200 (40h) — Decreto 13.173/2026 e Portaria 2.041.</td></tr>
+
+      <tr><td><b>Tipo de contrato</b></td>
+        <td class="small muted">CLT: todas as regras e entram no gerador. Intermitente: confere dias seguidos e horários, mas não folgas semanais nem domingos, e é escalado à mão. Extra/autônomo: fora das regras.</td>
+        <td class="small">• <b>Portaria 2.041, art. 6º, § 1º</b>: tempo parcial segue a legislação específica, sem redução salarial. <b>CLT, art. 58-A</b> (até 30h sem extras, ou até 26h com até 6 extras).<br>
+        • <b>CLT, art. 452-A</b> (contrato intermitente). Se os "extras" forem registrados como intermitentes, cadastre-os assim.<br>
+        • <b>Portaria 2.041, art. 18</b>: na transição, o eSocial recebe horas semanais, escala e tempo parcial (tarefa do contador). <a href="https://www.planalto.gov.br/ccivil_03/decreto-lei/del5452.htm" target="_blank">CLT</a></td></tr>
+
+      <tr><td><b>Banco de horas e dias</b></td>
+        <td class="small muted">Cada funcionário tem lançamentos de horas ou dias a mais/a menos (Cadastros → Editar). Folgas "FC" marcadas na escala descontam do saldo de dias. O saldo aparece em Funcionários e Cadastros.</td>
+        <td class="small">• <b>Portaria 2.041, art. 13, §§ 4º e 5º</b>: saldo acumulado até 15/12/2026 é compensado ou pago conforme o acordo que o criou; horas a partir de 16/12/2026 seguem os novos limites; cláusulas incompatíveis perdem efeito.<br>
+        • <b>CLT, art. 59, §§ 2º, 5º e 6º</b> (banco de horas por acordo coletivo, individual escrito até 6 meses, ou tácito no mesmo mês).<br>
+        • <b>CCT SINTHORESP × SINDRESBAR, cl. 15ª</b>: até 10h por dia; compensação em 1 ano (empresas cadastradas) ou 90 dias. <a href="https://sinthoresp.com.br/site/wp-content/uploads/2025/05/CCT-SINDRESBAR-2025.pdf" target="_blank">CCT (PDF)</a></td></tr>
+
+      <tr><td><b>Feriados e divulgação da escala</b></td>
+        <td class="small muted">Feriado com loja aberta e funcionário trabalhando gera aviso de compensação ou pagamento em dobro. Cadastre feriados, fechamentos e dias de funcionamento na aba Funcionamento.</td>
+        <td class="small">• <b>CCT SINTHORESP × SINDRESBAR 2025/2027</b>: cl. 43ª (escala de folgas divulgada com no mínimo 15 dias de antecedência), cl. 44ª (autorização para trabalho em domingos e feriados) e cl. 45ª (pagamento em dobro do que não for compensado). <a href="https://sinthoresp.com.br/site/wp-content/uploads/2025/05/CCT-SINDRESBAR-2025.pdf" target="_blank">CCT (PDF)</a> · <a href="https://sinthoresp.com.br/site/sinthoresp-informa-jornada-de-40-horas-e-as-ccts-2025-2027/" target="_blank">SINTHORESP Informa</a></td></tr>
+      </tbody></table></div>
+  </section>
+</div>
+
+<div id="pop" class="hidden"></div>
+<div id="modalHost"></div><div id="dlgHost"></div>
+<script src="js/base.js"></script>
+<script src="js/regras.js"></script>
+<script src="js/gerador.js"></script>
+<script src="js/otimizador.js"></script>
+<script src="js/revisao.js"></script>
+<script src="js/telas.js"></script>
+<script src="js/main.js"></script>
+</body>
+</html>

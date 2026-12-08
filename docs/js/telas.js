@@ -5,7 +5,7 @@ function render(){
   document.getElementById("subtitle").textContent=teamLabel(team())+" · regras 5x2 a partir de "+brFull(C().ruleStart);
   const iss=issues(); const nErr=iss.list.filter(i=>i.sev==="erro"&&i.post).length;
   const b=document.getElementById("alertBadge"); b.textContent=nErr; b.className="badge "+(nErr?"b-err":"b-ok");
-  ({grade:renderGrade,setor:renderSector,resumo:renderResumo,alertas:renderAlerts,gerar:renderGen,funcionamento:renderFunc,cadastros:renderCad,regras:renderRules})[ui.tab]();
+  ({grade:renderGrade,setor:renderSector,resumo:renderResumo,alertas:renderAlerts,gerar:renderGen,funcionamento:renderFunc,cadastros:renderCad,regras:renderRules,acessos:()=>{}})[ui.tab]();
 }
 function empLabel(e){
   const sx=e.sex==="F"?'<span class="sexF" title="Feminino">♀</span>':e.sex==="M"?'<span class="sexM" title="Masculino">♂</span>':'<span class="sexU" title="Sexo não informado">?</span>';

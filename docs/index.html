@@ -31,14 +31,14 @@
     <div>
       <h1>Escala de Trabalho</h1>
       <div class="muted" id="subtitle"></div>
-      <div class="userbar nuvemonly"><span id="userInfo"></span> · <span id="syncInfo" class="small muted"></span> <button type="button" class="ghost sm" id="pwdBtn">Trocar senha</button> <button type="button" class="ghost sm" id="logoutBtn">Sair</button></div>
+      <div class="userbar nuvemonly"><span id="userInfo"></span> <button type="button" class="ghost sm" id="pwdBtn">Trocar senha</button> <button type="button" class="ghost sm" id="logoutBtn">Sair</button></div>
     </div>
     <div class="row noprint">
       <button class="ghost" id="printBtn">Imprimir</button>
       <label class="f">Empresa<select id="compSel"></select></label>
       <label class="f">Unidade<select id="unitSel"></select></label>
       <label class="f">Turno<select id="teamSel"></select></label>
-      <button class="secondary" id="cfgBtn">Configuração</button>
+      <div class="cfgwrap"><button class="secondary" id="cfgBtn">Configuração</button><div id="syncInfo" class="nuvemonly" aria-live="polite"></div></div>
     </div>
   </header>
 

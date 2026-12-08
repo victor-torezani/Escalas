@@ -73,7 +73,19 @@ window.NUVEM = {
 
 // ---------- gravação ----------
 let saving = 0;
-function status(txt, cls) { const el = $("syncInfo"); if (el) { el.textContent = txt; el.className = "small " + (cls || "muted"); } }
+// situação do banco, mostrada abaixo de "Configuração": Atualizando… / Atualizado / Não atualizado
+let lastOk = null, lastErr = null;
+function status(txt, cls) { const el = $("syncInfo"); if (el) { el.textContent = txt; el.className = "nuvemonly " + (cls || "muted"); el.title = ""; } }
+function situacao() {
+  if (!started) return;
+  if (lastErr) { status("● Não atualizado — " + lastErr, "err"); return; }
+  if (saving > 0) { status(navigator.onLine ? "● Atualizando…" : "● Não atualizado — sem internet (não feche a página)", navigator.onLine ? "warn" : "err"); return; }
+  if (window.ui?.pending) { status("● Proposta em revisão: não salva até aplicar", "warn"); return; }
+  status("● Atualizado" + (lastOk ? " às " + lastOk : ""), "ok");
+}
+window.cloudStatus = situacao;
+window.addEventListener("online", situacao); window.addEventListener("offline", situacao);
+window.addEventListener("beforeunload", e => { if (started && (saving > 0 || window.ui?.pending)) { e.preventDefault(); e.returnValue = ""; } }); // avisa antes de recarregar/fechar
 window.cloudSave = function () {
   if (!started) return;
   const { cad, esc } = splitState(window.getState());
@@ -94,9 +106,9 @@ window.cloudSave = function () {
     window.uiAlert("Você não tem permissão para alterar: " + [...new Set(nomes)].join("; ") + ".\nA alteração foi desfeita.");
   }
   if (!jobs.length) return;
-  saving++; status("Salvando…");
-  Promise.all(jobs).then(() => { if (--saving === 0) status("Salvo às " + new Date().toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" }), "ok"); })
-    .catch(err => { saving = 0; status("Erro ao salvar", "err");
+  saving++; lastErr = null; situacao();
+  Promise.all(jobs).then(() => { if (--saving === 0) { lastOk = new Date().toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" }); situacao(); } })
+    .catch(err => { saving = 0; lastErr = "erro ao salvar (" + (err.code || "?") + ")"; situacao(); setTimeout(() => { lastErr = null; situacao(); }, 15000);
       window.uiAlert("Não consegui salvar no banco (" + (err.code || err.message) + ").\nA tela vai voltar para o que está salvo.");
       window.setState(buildState()); baseline(); window.invalidate(); window.render(); });
 };
@@ -105,10 +117,10 @@ window.cloudSave = function () {
 function onRemoteChange() {
   if (!gotCad || !gotEsc) return;
   if (!started) { started = true; window.setState(buildState()); baseline(); window.cloudReady(); afterStart(); return; }
-  if (window.ui?.pending) { remotePending = true; status("Há alterações de outra pessoa; aparecem após aplicar ou descartar a proposta", "warn"); return; }
+  if (window.ui?.pending) { remotePending = true; return; }
   window.setState(buildState()); baseline(); window.invalidate(); window.render(); renderAcessos();
 }
-window.cloudAfterReview = () => { if (remotePending) { remotePending = false; window.setState(buildState()); baseline(); window.invalidate(); window.render(); status("Atualizado com alterações de outra pessoa", "ok"); } };
+window.cloudAfterReview = () => { if (remotePending) { remotePending = false; window.setState(buildState()); baseline(); window.invalidate(); window.render(); } situacao(); };
 function listen() {
   unsubs.push(onSnapshot(doc(db, "cadastro/principal"), snap => {
     const d = snap.exists() ? snap.data() : null; const js = d ? stable(strip(d)) : null;
@@ -126,7 +138,7 @@ function listen() {
     gotEsc = true; if (changed) onRemoteChange();
   }, falhaLeitura));
 }
-function falhaLeitura(err) { console.warn(err); if (err.code === "permission-denied") semAcesso(); else status("Sem conexão com o banco (" + err.code + ")", "err"); }
+function falhaLeitura(err) { console.warn(err); if (err.code === "permission-denied") semAcesso(); else { lastErr = "sem conexão com o banco"; situacao(); } }
 
 // ---------- tela de login ----------
 function showLogin(msg) {
@@ -176,7 +188,7 @@ function applyRole() {
 }
 function afterStart() {
   document.body.classList.remove("locked"); $("loginBox").classList.add("hidden"); $("noAccess").classList.add("hidden");
-  applyRole(); status("Conectado", "ok"); renderAcessos();
+  applyRole(); lastOk = new Date().toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" }); situacao(); renderAcessos();
   if (!remoteCad && isAdmin()) window.uiAlert("O banco de dados ainda está vazio.\nUse \"Importar JSON\" com o arquivo exportado da escala para carregar os dados (uma vez só).");
 }
 $("logoutBtn").addEventListener("click", async () => {

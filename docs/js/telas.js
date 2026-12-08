@@ -9,6 +9,7 @@ function inPeriod(i){ const e=periodEnd(); return !i.dates||!i.dates.length||i.d
 function render(){
   document.getElementById("subtitle").textContent=teamLabel(team())+" · regras 5x2 a partir de "+brFull(C().ruleStart);
   const iss=issues(); const nErr=iss.list.filter(i=>i.sev==="erro"&&inPeriod(i)).length;
+  if(window.cloudStatus) cloudStatus();
   const pb=document.getElementById("periodBar"); pb.classList.toggle("hidden",!["grade","setor","resumo","alertas"].includes(ui.tab));
   document.getElementById("viewStart").value=ui.viewStart; document.getElementById("viewWeeks").value=String(ui.viewWeeks);
   document.getElementById("periodInfo").textContent=brFull(ui.viewStart)+" a "+brFull(periodEnd());

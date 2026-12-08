@@ -150,7 +150,9 @@ body.nuvem.papel-admin .adminonly{display:inline-block!important}
 .adminblock{display:none}
 body.nuvem.papel-admin .adminblock{display:block}
 .userbar{margin-top:4px;font-size:.85rem}
-#syncInfo.ok{color:var(--success)} #syncInfo.err{color:var(--danger)} #syncInfo.warn{color:#b45309}
+.cfgwrap{position:relative}
+#syncInfo{position:absolute;top:100%;right:0;margin-top:3px;white-space:nowrap;font-size:.78rem;font-weight:600}
+#syncInfo.ok{color:var(--success)} #syncInfo.err{color:var(--danger)} #syncInfo.warn{color:#b45309} #syncInfo.muted{color:#6b7280}
 body.nuvem.papel-consulta #importBtn,body.nuvem.papel-consulta #pasteBtn,body.nuvem.papel-consulta #resetBtn{display:none}
 body.nuvem.papel-consulta #tab-cadastros::before,body.nuvem.papel-consulta #tab-funcionamento::before,body.nuvem.papel-consulta #tab-regras::before{content:"Seu acesso é só de consulta.";display:block;margin-bottom:10px;padding:8px 12px;border-radius:8px;background:#fff7ed;color:#9a3412;font-size:.85rem}
 body.nuvem.papel-consulta .tab[data-tab="gerar"]{display:none}

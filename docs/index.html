@@ -53,13 +53,14 @@
     <button class="tab" data-tab="regras">Regras</button>
     <button class="tab" data-tab="gerar">Gerar proposta</button>
   </nav>
-  <div class="row noprint periodbar" id="periodBar">
-    <b class="small">Período em análise</b>
-    <button class="secondary sm" id="prevBtn">← Semana</button>
-    <label class="f">A partir de<input type="date" id="viewStart" /></label>
-    <label class="f">Semanas<select id="viewWeeks"><option>1</option><option>2</option><option>3</option><option selected>4</option><option>5</option><option>6</option><option>8</option></select></label>
-    <button class="secondary sm" id="nextBtn">Semana →</button>
-    <span class="small muted" id="periodInfo"></span>
+  <div class="noprint periodbar" id="periodBar">
+    <div class="periodtitle"><b>Período em análise:</b> <span id="periodInfo"></span></div>
+    <div class="row periodctl">
+      <button class="secondary sm" id="prevBtn">← Semana</button>
+      <label class="f">A partir de<input type="date" id="viewStart" /></label>
+      <label class="f">Semanas<select id="viewWeeks"><option>1</option><option>2</option><option>3</option><option selected>4</option><option>5</option><option>6</option><option>8</option></select></label>
+      <button class="secondary sm" id="nextBtn">Semana →</button>
+    </div>
   </div>
 
   <!-- ESCALA -->

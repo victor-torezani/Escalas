@@ -1,10 +1,20 @@
 // Escala de Trabalho — versão para celular (só consulta).
 // Aparece sozinha em telas estreitas; computador e iPad continuam com a tela completa.
 "use strict";
-const MQ_CEL = window.matchMedia("(max-width: 760px)");
+// "screen": na impressão a largura do papel é estreita e não deve ativar a versão de celular.
+const MQ_CEL = window.matchMedia("screen and (max-width: 760px)");
+let imprimindo = false;
+function celModo(m) {
+  if (window.MOBILE === m) return;
+  window.MOBILE = m; document.body.classList.toggle("mobile", m);
+  if (state.teams.length) { invalidate(); render(); }
+}
 window.MOBILE = MQ_CEL.matches;
 document.body.classList.toggle("mobile", window.MOBILE);
-MQ_CEL.addEventListener("change", e => { window.MOBILE = e.matches; document.body.classList.toggle("mobile", e.matches); if (state.teams.length) { invalidate(); render(); } });
+MQ_CEL.addEventListener("change", e => { if (!imprimindo) celModo(e.matches); });
+// Imprimir sempre usa a tela completa, mesmo no celular.
+window.addEventListener("beforeprint", () => { imprimindo = true; celModo(false); });
+window.addEventListener("afterprint", () => { imprimindo = false; celModo(MQ_CEL.matches); });
 ui.mTab = "dia"; ui.mDay = null; ui.mEmp = null;
 
 const STATUS_CEL = { F: ["Folga", "s-F"], FC: ["Folga comp.", "s-FC"], FE: ["Férias", "s-FE"], AF: ["Afastamento", "s-AF"], X: ["Fechado", "s-X"], NA: ["Desligado", "s-NA"], "": ["Sem definição", "s-empty"] };

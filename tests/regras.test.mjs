@@ -3,7 +3,7 @@
 import { test, before, after, beforeEach } from "node:test";
 import { readFileSync } from "node:fs";
 import { initializeTestEnvironment, assertSucceeds, assertFails } from "@firebase/rules-unit-testing";
-import { doc, getDoc, setDoc, deleteDoc, collection, getDocs, serverTimestamp, setLogLevel } from "firebase/firestore";
+import { doc, getDoc, setDoc, updateDoc, addDoc, deleteDoc, collection, getDocs, serverTimestamp, setLogLevel, FieldPath, deleteField } from "firebase/firestore";
 
 setLogLevel("error");
 let env;
@@ -170,4 +170,50 @@ test("e-mail do login com maiúsculas é reconhecido", async () => {
 test("token sem e-mail não tem acesso", async () => {
   const db = env.authenticatedContext("semEmail", {}).firestore();
   await assertFails(getDoc(doc(db, "cadastro/principal")));
+});
+
+// ---- integridade do banco ----
+test("ninguém apaga escala nem cadastro pelo site (nem o administrador)", async () => {
+  const db = como("admin@teste.com");
+  await assertFails(deleteDoc(doc(db, "escala/a-dia__2027-01")));
+  await assertFails(deleteDoc(doc(db, "cadastro/principal")));
+});
+test("cadastro com campo fora da lista ou com funcionários demais é rejeitado", async () => {
+  const db = como("gerente.a@teste.com"), c = { atualizadoPor: "gerente.a@teste.com", atualizadoEm: serverTimestamp() };
+  await assertFails(setDoc(doc(db, "cadastro/principal"), { ...cadastro(), ...c, campoEstranho: 1 }));
+  await assertFails(setDoc(doc(db, "cadastro/principal"), { ...cadastro(), ...c, employees: Array.from({ length: 1001 }, (_, i) => ({ id: "f" + i })) }));
+});
+test("nomes com < > \" ` são rejeitados (acesso e autor da alteração)", async () => {
+  const db = como("admin@teste.com");
+  await assertFails(setDoc(doc(db, "acessos/z@teste.com"), { nome: "<img src=x>", papel: "gerente", atualizadoPor: "admin@teste.com", atualizadoEm: serverTimestamp() }));
+  await assertFails(setDoc(doc(db, "escala/a-dia__2027-01"), escala("admin@teste.com", "a-dia", UA, "2027-01", { atualizadoPorNome: 'x" onmouseover="y' })));
+});
+test("gravação campo a campo (só a célula alterada) é aceita e validada", async () => {
+  const db = como("gerente.a@teste.com");
+  await assertSucceeds(updateDoc(doc(db, "escala/a-dia__2027-01"), new FieldPath("dias", "2027-01-05", "f1"), { s: "F" }, "atualizadoPor", "gerente.a@teste.com", "atualizadoEm", serverTimestamp()));
+  await assertSucceeds(updateDoc(doc(db, "escala/a-dia__2027-01"), new FieldPath("dias", "2027-01-05", "f1"), deleteField(), "atualizadoPor", "gerente.a@teste.com", "atualizadoEm", serverTimestamp()));
+  await assertFails(updateDoc(doc(db, "escala/a-dia__2027-01"), new FieldPath("dias", "2027-01-05", "f1"), { s: "F" }, "atualizadoPor", "outro@teste.com", "atualizadoEm", serverTimestamp()));
+  await assertFails(updateDoc(doc(como("consulta@teste.com"), "escala/a-dia__2027-01"), new FieldPath("dias", "2027-01-05", "f1"), { s: "F" }, "atualizadoPor", "consulta@teste.com", "atualizadoEm", serverTimestamp()));
+});
+const versao = (email, alvo = "escala/a-dia__2027-01") => ({ alvo, dados: { teamId: "a-dia", dias: {} }, por: email, porNome: "Teste", em: serverTimestamp() });
+test("histórico: editor cria cópia; consulta e visitante não", async () => {
+  await assertSucceeds(addDoc(collection(como("gerente.a@teste.com"), "historico"), versao("gerente.a@teste.com")));
+  await assertSucceeds(addDoc(collection(como("admin@teste.com"), "historico"), versao("admin@teste.com", "cadastro/principal")));
+  await assertFails(addDoc(collection(como("consulta@teste.com"), "historico"), versao("consulta@teste.com")));
+  await assertFails(addDoc(collection(visitante(), "historico"), versao("x@teste.com")));
+});
+test("histórico: rejeita autor falso, alvo inválido e campos extras", async () => {
+  const db = como("gerente.a@teste.com");
+  await assertFails(addDoc(collection(db, "historico"), versao("admin@teste.com")));
+  await assertFails(addDoc(collection(db, "historico"), versao("gerente.a@teste.com", "acessos/admin@teste.com")));
+  await assertFails(addDoc(collection(db, "historico"), { ...versao("gerente.a@teste.com"), extra: 1 }));
+});
+test("histórico: ninguém altera nem apaga; só o administrador lê", async () => {
+  let id;
+  await env.withSecurityRulesDisabled(async ctx => { const r = await addDoc(collection(ctx.firestore(), "historico"), { alvo: "cadastro/principal", dados: {}, por: "admin@teste.com", em: new Date() }); id = r.id; });
+  await assertSucceeds(getDocs(collection(como("admin@teste.com"), "historico")));
+  await assertFails(getDocs(collection(como("gerente.a@teste.com"), "historico")));
+  await assertFails(getDoc(doc(como("consulta@teste.com"), "historico/" + id)));
+  await assertFails(setDoc(doc(como("admin@teste.com"), "historico/" + id), { alvo: "cadastro/principal", dados: { x: 1 }, por: "admin@teste.com", em: serverTimestamp() }));
+  await assertFails(deleteDoc(doc(como("admin@teste.com"), "historico/" + id)));
 });

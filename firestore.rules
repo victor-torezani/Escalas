@@ -12,9 +12,11 @@ service cloud.firestore {
     function acesso() { return get(caminhoAcesso()).data; }
     function admin() { return temAcesso() && acesso().papel == 'admin'; }
     function editor() { return temAcesso() && acesso().papel in ['admin', 'gerente']; }
+    // texto curto e sem < > " ` (não carrega código para as telas)
+    function textoSeguro(v, max) { return v is string && v.size() <= max && v.matches('^[^<>"`]*$'); }
     function carimbo(d) {
       return d.atualizadoPor == email() && d.atualizadoEm == request.time
-        && (!('atualizadoPorNome' in d) || (d.atualizadoPorNome is string && d.atualizadoPorNome.size() <= 80));
+        && (!('atualizadoPorNome' in d) || textoSeguro(d.atualizadoPorNome, 80));
     }
 
     // Quem pode entrar e com qual nível. Só o administrador cria, altera ou remove.
@@ -26,7 +28,7 @@ service cloud.firestore {
         && mail.matches('^[^@\\s]+@[^@\\s]+[.][^@\\s]+$')
         && request.resource.data.keys().hasOnly(['nome', 'papel', 'atualizadoPor', 'atualizadoEm'])
         && request.resource.data.papel in ['admin', 'gerente', 'consulta']
-        && (!('nome' in request.resource.data) || (request.resource.data.nome is string && request.resource.data.nome.size() <= 80))
+        && (!('nome' in request.resource.data) || textoSeguro(request.resource.data.nome, 80))
         && carimbo(request.resource.data)
         // o administrador não rebaixa a si mesmo (evita ficar sem ninguém para administrar)
         && (mail != email() || request.resource.data.papel == 'admin');
@@ -38,11 +40,16 @@ service cloud.firestore {
       allow read: if temAcesso();
       allow create, update: if editor()
         && id == 'principal'
+        && request.resource.data.keys().hasOnly(['app', 'version', 'config', 'companies', 'units', 'teams', 'positions',
+             'employees', 'calendar', 'demandOverrides', 'scheduleRev', 'teamUnit', 'atualizadoPor', 'atualizadoPorNome', 'atualizadoEm'])
         && request.resource.data.teamUnit is map
-        && request.resource.data.employees is list
-        && request.resource.data.teams is list
+        && request.resource.data.employees is list && request.resource.data.employees.size() <= 1000
+        && request.resource.data.teams is list && request.resource.data.teams.size() <= 100
+        && (!('positions' in request.resource.data) || (request.resource.data.positions is list && request.resource.data.positions.size() <= 500))
+        && (!('units' in request.resource.data) || (request.resource.data.units is list && request.resource.data.units.size() <= 50))
+        && (!('companies' in request.resource.data) || (request.resource.data.companies is list && request.resource.data.companies.size() <= 20))
         && carimbo(request.resource.data);
-      allow delete: if false;
+      allow delete: if false; // ninguém apaga o cadastro pelo site
     }
 
     // Escala de um turno num mês: escala/{turno}__{AAAA-MM}.
@@ -59,7 +66,22 @@ service cloud.firestore {
       }
       allow read: if temAcesso();
       allow create, update: if editor() && valida(request.resource.data);
-      allow delete: if admin();
+      allow delete: if false; // ninguém apaga escala pelo site (meses vazios ficam com dias = {})
+    }
+
+    // Histórico de versões: cópia da versão anterior antes de cada alteração.
+    // Só se cria; ninguém altera nem apaga pelo site. Só o administrador lê (para restaurar).
+    match /historico/{id} {
+      allow create: if editor()
+        && request.resource.data.keys().hasOnly(['alvo', 'dados', 'por', 'porNome', 'em'])
+        && request.resource.data.alvo is string
+        && request.resource.data.alvo.matches('^(cadastro/principal|escala/[A-Za-z0-9_-]{1,80}__[0-9]{4}-(0[1-9]|1[0-2]))$')
+        && request.resource.data.dados is map
+        && request.resource.data.por == email()
+        && request.resource.data.em == request.time
+        && (!('porNome' in request.resource.data) || textoSeguro(request.resource.data.porNome, 80));
+      allow get, list: if admin();
+      allow update, delete: if false;
     }
 
     // Qualquer outro caminho: negado.

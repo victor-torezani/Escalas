@@ -1,5 +1,8 @@
 // Escala de Trabalho — constantes, datas, estado e consultas
 "use strict";
+const SAFE_ID=/^[A-Za-z0-9_-]{1,80}$/, SAFE_COLOR=/^#[0-9a-fA-F]{3,8}$/;
+const limpaTxt=v=>typeof v==="string"?v.replace(/[<>"`]/g,""):v;
+if(window.top!==window.self){ document.documentElement.style.display="none"; } // não abre dentro de outro site (clickjacking)
 const NUVEM_ON=!!window.FIREBASE_CONFIG; // site publicado: dados no Firebase, nada da escala fica guardado no navegador
 const SEED = null; // os dados ficam fora do código (importação ou banco)
 const SCHEDULE_UPDATE = null;
@@ -53,6 +56,24 @@ window.ui=ui;
 function getState(){ return state; }
 function setState(s){ state=s; }
 function clone(o){return JSON.parse(JSON.stringify(o));}
+// ---------- higiene dos dados (defesa contra conteúdo malicioso gravado no banco ou importado) ----------
+// identificadores só com letras, números, _ e -; cores só #RGB/#RRGGBB; textos sem < > " `
+function sanitizeState(s){
+  const map={}; let n=0;
+  for(const k of ["companies","units","teams","positions","employees"]) for(const x of (s[k]||[])){
+    if(!x||typeof x!=="object") continue;
+    if(typeof x.id!=="string"||!SAFE_ID.test(x.id)){ const novo=k.slice(0,3)+"_"+Date.now().toString(36)+"_"+(n++); map[x.id]=novo; }
+    for(const f of ["name","short","notes"]) if(f in x) x[f]=limpaTxt(x[f]);
+    if(k==="positions"&&!SAFE_COLOR.test(x.color||"")) x.color="#64748b";
+  }
+  if(Object.keys(map).length){ // troca o identificador inválido em todo o estado (chaves e valores)
+    const walk=o=>{ if(Array.isArray(o)) return o.map(walk); if(o&&typeof o==="object"){ const r={}; for(const [k,v] of Object.entries(o)) r[map[k]??k]=walk(v); return r; } return typeof o==="string"&&o in map?map[o]:o; };
+    for(const k of Object.keys(s)) s[k]=walk(s[k]);
+  }
+  for(const c of Object.values(s.calendar||{})) if(c&&typeof c==="object") c.name=limpaTxt(c.name||"");
+  if(s.config) s.config.companyName=limpaTxt(s.config.companyName||"");
+  return s;
+}
 function defaults(s){
   s.config=Object.assign({ruleStart:"2026-12-16",weekMode:"mon",maxConsecutive:5,sundayWeeks:{M:4,F:2},restsPerWeek:2,preRestsPerWeek:1,use8h24:false,closedCountsAsRest:true,consecutiveOffs:"prefer",companyName:""},s.config||{});
   delete s.config.unknownSexAs; s.config.sundayWeeks=Object.assign({M:4,F:2},s.config.sundayWeeks||{});
@@ -70,6 +91,7 @@ function defaults(s){
   if((s.config.rulesRev||0)<2){ s.config.maxConsecutive=5; s.config.rulesRev=2; } // política interna: 5 dias (07/12/2026)
   if((s.config.rulesRev||0)<3){ s.config.weekMode="mon"; s.config.rulesRev=3; }       // semana seg–dom (Portaria 2.041, art. 12)
   for(const e of s.employees){ if(e.type==="Parcial") e.type="CLT"; if(e.dismissal) e.active=false; delete e.admission; delete e.dismissal; delete e.partialHours; if(!Array.isArray(e.bank)) e.bank=[]; if(+e.holidayBank){ e.bank.push({id:uid("b"),date:"",kind:"d",qty:+e.holidayBank,reason:"Feriados a compensar (saldo anterior)"}); } delete e.holidayBank; }
+  sanitizeState(s);
   s.app="escala-5x2"; s.version=1; return s;
 }
 function load(){

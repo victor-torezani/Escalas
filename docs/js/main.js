@@ -25,6 +25,7 @@ async function exportJson(){
     return copyJsonDialog(txt,name); }
   const blob=new Blob([txt],{type:"application/json"});
   const a=document.createElement("a"); a.href=URL.createObjectURL(blob); a.download=name; a.click(); setTimeout(()=>URL.revokeObjectURL(a.href),2000);
+  if(window.cloudBackupDone) cloudBackupDone();
 }
 function copyJsonDialog(txt,name){ const host=document.getElementById("modalHost");
   host.innerHTML=`<div class="modal-bg"><div class="modal"><h2>Exportar dados</h2><p class="small muted">O download não está disponível aqui. Copie o texto abaixo e cole num arquivo chamado <b>${esc(name)}</b> (ou num e-mail/nota para guardar).</p><textarea id="cpTxt" readonly style="width:100%;height:220px;font:12px monospace"></textarea><div class="row" style="margin-top:12px"><span class="spacer"></span><button class="secondary" id="cpClose">Fechar</button><button id="cpCopy">Copiar</button></div></div></div>`;

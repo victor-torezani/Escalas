@@ -7,8 +7,8 @@
 import { initializeApp } from "https://www.gstatic.com/firebasejs/13.4.0/firebase-app.js";
 import { getAuth, onAuthStateChanged, signInWithEmailAndPassword, signOut, sendPasswordResetEmail, updatePassword,
   reauthenticateWithCredential, EmailAuthProvider, connectAuthEmulator } from "https://www.gstatic.com/firebasejs/13.4.0/firebase-auth.js";
-import { getFirestore, doc, setDoc, deleteDoc, collection, onSnapshot, connectFirestoreEmulator,
-  serverTimestamp } from "https://www.gstatic.com/firebasejs/13.4.0/firebase-firestore.js";
+import { getFirestore, doc, setDoc, updateDoc, deleteDoc, addDoc, getDocs, collection, query, orderBy, limit, onSnapshot,
+  connectFirestoreEmulator, serverTimestamp, deleteField, FieldPath } from "https://www.gstatic.com/firebasejs/13.4.0/firebase-firestore.js";
 
 const app = initializeApp(window.FIREBASE_CONFIG);
 const auth = getAuth(app);
@@ -33,9 +33,10 @@ const meuNome = () => (ACESSO?.nome || "").trim() || EMAIL;
 const clone = v => JSON.parse(JSON.stringify(v));
 const okEmail = s => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(s);
 
+// campos aceitos no documento de cadastro (as regras do servidor exigem a mesma lista)
+const CAD_KEYS = ["app", "version", "config", "companies", "units", "teams", "positions", "employees", "calendar", "demandOverrides", "scheduleRev"];
 function splitState(s) {
-  const { schedule, savedAt, ...rest } = s;
-  const cad = clone(rest);
+  const cad = {}; for (const k of CAD_KEYS) if (s[k] !== undefined) cad[k] = clone(s[k]);
   cad.teamUnit = Object.fromEntries((s.teams || []).map(t => [t.id, t.unitId || ""]));
   const empTeam = Object.fromEntries((s.employees || []).map(e => [e.id, e.teamId]));
   const esc = {};
@@ -112,6 +113,39 @@ function recebido() { calcUltima(); if (saving === 0) lastOk = hhmm(new Date());
 window.cloudStatus = situacao;
 window.addEventListener("online", situacao); window.addEventListener("offline", situacao);
 window.addEventListener("beforeunload", e => { if (started && (saving > 0 || window.ui?.pending)) { e.preventDefault(); e.returnValue = ""; } }); // avisa antes de recarregar/fechar
+// Grava só o que mudou (campo a campo). Assim duas pessoas editando o mesmo mês ao mesmo tempo
+// não apagam a alteração uma da outra: cada uma envia apenas as células que mexeu.
+function gravar(k, d, prev) {
+  const ref = doc(db, k), carimbo = ["atualizadoPor", EMAIL, "atualizadoPorNome", meuNome(), "atualizadoEm", serverTimestamp()];
+  if (!prev) return setDoc(ref, { ...d, atualizadoPor: EMAIL, atualizadoPorNome: meuNome(), atualizadoEm: serverTimestamp() });
+  const pares = [];
+  if (k.startsWith("escala/")) {
+    for (const f of ["teamId", "unitId", "mes"]) if (d[f] !== prev[f]) pares.push(f, d[f]);
+    const A = prev.dias || {}, B = d.dias || {};
+    for (const dia of Object.keys(A)) if (!(dia in B)) pares.push(new FieldPath("dias", dia), deleteField());
+    for (const [dia, m] of Object.entries(B)) {
+      if (!(dia in A)) { pares.push(new FieldPath("dias", dia), m); continue; }
+      const a = A[dia] || {};
+      for (const eid of new Set([...Object.keys(a), ...Object.keys(m)]))
+        if (stable(a[eid]) !== stable(m[eid])) pares.push(new FieldPath("dias", dia, eid), m[eid] === undefined ? deleteField() : m[eid]);
+    }
+  } else {
+    for (const f of new Set([...Object.keys(prev), ...Object.keys(d)])) if (stable(prev[f]) !== stable(d[f])) pares.push(f, d[f] === undefined ? deleteField() : d[f]);
+    for (const f of Object.keys(strip(remoteCad || {}))) if (!CAD_KEYS.includes(f) && f !== "teamUnit") pares.push(f, deleteField()); // limpa campos fora da lista
+  }
+  if (!pares.length) return Promise.resolve();
+  if (pares.length > 600) return setDoc(ref, { ...d, atualizadoPor: EMAIL, atualizadoPorNome: meuNome(), atualizadoEm: serverTimestamp() }); // mudança muito grande: regrava o documento
+  return updateDoc(ref, ...pares, ...carimbo);
+}
+// Histórico de versões: antes de alterar um documento, guarda a versão anterior (no máximo uma cópia a cada 30 min por documento).
+// As regras do servidor só permitem criar cópias; ninguém altera nem apaga.
+const ultimaCopia = new Map();
+function guardarVersao(k, dados, forcar) {
+  const agora = Date.now(); if (!forcar && agora - (ultimaCopia.get(k) || 0) < 30 * 60 * 1000) return Promise.resolve();
+  ultimaCopia.set(k, agora);
+  return addDoc(collection(db, "historico"), { alvo: k, dados: clone(dados), por: EMAIL, porNome: meuNome(), em: serverTimestamp() })
+    .catch(e => console.warn("histórico não gravado", e));
+}
 window.cloudSave = function () {
   if (!started) return;
   const { cad, esc } = splitState(window.getState());
@@ -123,8 +157,10 @@ window.cloudSave = function () {
     const js = stable(d); if (js === synced.get(k)) continue;
     if (k === "cadastro/principal" && !remoteCad && !isEditor()) continue;
     if (!podeGravar(k)) { denied.push(k); continue; }
+    const prev = syncedData.get(k), existe = k === "cadastro/principal" ? !!remoteCad : remoteEsc.has(k.slice(7));
     synced.set(k, js); syncedData.set(k, d);
-    jobs.push(setDoc(doc(db, k), { ...d, atualizadoPor: EMAIL, atualizadoPorNome: meuNome(), atualizadoEm: serverTimestamp() }).catch(err => { synced.delete(k); throw Object.assign(err, { key: k }); }));
+    if (prev && existe) guardarVersao(k, prev); // cópia da versão anterior, para restaurar se preciso
+    jobs.push(gravar(k, d, existe ? prev : null).catch(err => { synced.delete(k); throw Object.assign(err, { key: k }); }));
   }
   if (denied.length) {
     const nomes = denied.map(k => k === "cadastro/principal" ? "cadastros, funcionamento e regras" : "escala de " + (window.teamLabel((window.getState().teams || []).find(t => t.id === syncedData.get(k)?.teamId || k.slice(7).split("__")[0])) || k.slice(7)));
@@ -275,7 +311,43 @@ function acessoForm(em) {
     catch (err) { $$("#acMsg").textContent = "Não foi possível salvar (" + err.code + ")."; }
   };
 }
+// ---------- histórico de versões (administrador) ----------
+function rotuloDoc(k) {
+  if (k === "cadastro/principal") return "Cadastros, funcionamento e regras";
+  const [tid, mes] = k.slice(7).split("__"); const t = (window.getState().teams || []).find(x => x.id === tid);
+  return "Escala " + (t ? window.teamLabel(t) : tid) + " · " + mes.slice(5) + "/" + mes.slice(0, 4);
+}
+async function carregarHistorico() {
+  const box = $("histOut"); box.innerHTML = '<p class="small muted">Carregando…</p>';
+  try {
+    const qs = await getDocs(query(collection(db, "historico"), orderBy("em", "desc"), limit(60)));
+    const esc = window.esc; const linhas = qs.docs.map(dd => { const h = dd.data(); const q = h.em?.toDate ? h.em.toDate() : null;
+      return `<tr><td>${q ? q.toLocaleDateString("pt-BR") + " " + hhmm(q) : "—"}</td><td>${esc(rotuloDoc(h.alvo))}</td><td>${esc(nomeDe(h.por, h.porNome))}</td><td class="r"><button class="ghost sm" data-hist="${esc(dd.id)}">Restaurar esta versão</button></td></tr>`; });
+    window.__hist = new Map(qs.docs.map(dd => [dd.id, dd.data()]));
+    box.innerHTML = linhas.length ? `<table class="list"><thead><tr><th>Versão de</th><th>Parte</th><th>Alterado em seguida por</th><th></th></tr></thead><tbody>${linhas.join("")}</tbody></table>` : '<p class="small muted">Ainda não há cópias.</p>';
+  } catch (err) { box.innerHTML = '<p class="small" style="color:var(--danger)">Não consegui carregar o histórico (' + window.esc(err.code || err.message) + ').</p>'; }
+}
+async function restaurar(id) {
+  const h = window.__hist?.get(id); if (!h) return;
+  const q = h.em?.toDate ? h.em.toDate() : null;
+  if (!(await window.uiConfirm("Restaurar \"" + rotuloDoc(h.alvo) + "\" como estava em " + (q ? q.toLocaleString("pt-BR") : "?") + "?\n\nA versão atual também é guardada no histórico antes, então dá para voltar."))) return;
+  try {
+    const atual = h.alvo === "cadastro/principal" ? remoteCad : remoteEsc.get(h.alvo.slice(7));
+    if (atual) await guardarVersao(h.alvo, strip(atual), true);
+    await setDoc(doc(db, h.alvo), { ...h.dados, atualizadoPor: EMAIL, atualizadoPorNome: meuNome(), atualizadoEm: serverTimestamp() });
+    window.uiAlert("Versão restaurada."); carregarHistorico();
+  } catch (err) { window.uiAlert("Não foi possível restaurar (" + (err.code || err.message) + ")."); }
+}
+function backupInfo() {
+  const el = $("backupInfo"); if (!el) return; let v = null; try { v = localStorage.getItem("escalas.ultimoBackup"); } catch (e) {}
+  const dias = v ? Math.floor((Date.now() - +v) / 864e5) : null;
+  el.innerHTML = v ? `Última exportação feita neste aparelho: <b>${new Date(+v).toLocaleDateString("pt-BR")}</b>${dias >= 7 ? ' <span class="badge b-warn">há ' + dias + ' dias — faça uma nova</span>' : ""}` : '<span class="badge b-warn">Nenhuma exportação feita neste aparelho</span> Recomendo exportar uma cópia por semana e guardar em local restrito.';
+}
+window.cloudBackupDone = () => { try { localStorage.setItem("escalas.ultimoBackup", String(Date.now())); } catch (e) {} backupInfo(); };
 document.addEventListener("click", async e => {
+  if (e.target.closest("#histBtn")) { if (isAdmin()) carregarHistorico(); return; }
+  const hb = e.target.closest("[data-hist]"); if (hb) { if (isAdmin()) restaurar(hb.dataset.hist); return; }
+  if (e.target.closest("#cfgBtn")) setTimeout(backupInfo, 0);
   if (e.target.closest("#acNew")) { acessoForm(null); return; }
   const ed = e.target.closest("[data-ac-edit]"); if (ed) { acessoForm(ed.dataset.acEdit); return; }
   const dl = e.target.closest("[data-ac-del]"); if (dl) {

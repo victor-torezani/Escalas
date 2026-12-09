@@ -3,6 +3,8 @@
 <head>
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://www.gstatic.com 'wasm-unsafe-eval'; worker-src blob:; connect-src 'self' https://firestore.googleapis.com https://identitytoolkit.googleapis.com https://securetoken.googleapis.com; img-src 'self' data:; style-src 'self' 'unsafe-inline'; font-src 'self'; frame-src https://escalas-d3f37.firebaseapp.com; object-src 'none'; base-uri 'none'; form-action 'self'" />
+<meta name="referrer" content="strict-origin-when-cross-origin" />
 <title>Escala de Trabalho</title>
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 32 32%22%3E%3Crect x=%223%22 y=%225%22 width=%2226%22 height=%2224%22 rx=%224%22 fill=%22%231a5fa8%22/%3E%3Crect x=%223%22 y=%225%22 width=%2226%22 height=%227%22 rx=%224%22 fill=%22%23123f72%22/%3E%3C/svg%3E" />
 <link rel="stylesheet" href="css/app.css" />
@@ -204,10 +206,14 @@
       <input type="file" id="fileInput" accept=".json,application/json" class="hidden" />
     </div>
     <p class="small muted">Exportar gera uma cópia de segurança de tudo (cadastros e escala). Importar ou colar <b>substitui todos os dados</b> pelos do arquivo. O arquivo exportado tem os nomes dos funcionários: guarde em local restrito.</p>
+    <p class="small" id="backupInfo"></p>
     <div class="adminblock">
     <div class="row" style="justify-content:space-between;margin-top:18px"><h3 style="margin:0">Acessos</h3><button id="acNew">+ Novo acesso</button></div>
     <p class="small muted">Quem pode entrar e o que pode fazer. <b>Administrador</b>: edita tudo e libera acessos. <b>Gerente</b>: edita tudo (escala, cadastros, funcionamento, regras, propostas). <b>Consulta</b>: só vê. Para entrar, a pessoa também precisa de usuário criado no Firebase (Authentication → Usuários) com o mesmo e-mail; remover o acesso aqui corta na hora.</p>
     <div id="acessosOut"></div>
+    <div class="row" style="justify-content:space-between;margin-top:18px"><h3 style="margin:0">Histórico de versões</h3><button class="secondary" id="histBtn">Ver últimas versões</button></div>
+    <p class="small muted">Antes de cada alteração o sistema guarda automaticamente a versão anterior de cada parte (no máximo uma cópia a cada 30 minutos por parte). As cópias não podem ser alteradas nem apagadas pelo site. Use para desfazer um erro ou uma alteração indevida.</p>
+    <div id="histOut"></div>
     </div>
   </section>
   <section id="tab-regras" class="card hidden">

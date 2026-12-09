@@ -184,7 +184,7 @@ function renderResumo(){
     for(const w of weeks){ const wd=range(w,7).filter(d=>applicable(e,d)); const r=wd.filter(d=>isRest(stat(e,d)));
       const req=restsReq(w);
       const fech=r.filter(d=>stat(e,d)==="X"||closureFor(whereWorks(e,d),d)), def=r.filter(d=>!fech.includes(d));
-      const lab=d=>{const cl=closureFor(whereWorks(e,d),d);return DOW[dow(d)]+" "+br(d)+(cl?" ("+cl.name+")":"");};
+      const lab=d=>{const cl=closureFor(whereWorks(e,d),d);return DOW[dow(d)]+" "+br(d)+(cl?" ("+esc(cl.name)+")":"");};
       h+=`<td title="Definidas: ${def.map(lab).join(", ")||"—"}&#10;Feriado/fechado: ${fech.map(lab).join(", ")||"—"}"><span class="badge ${isManual(e)||(wd.length&&wd.every(d=>stat(e,d)===""))?"b-grey":restCls(r.length,req)}" title="${wd.length&&wd.every(d=>stat(e,d)==="")?"Semana ainda não preenchida":restTip(r.length,req)}">${def.length}</span> <span class="small muted">${def.map(d=>DOW[dow(d)]).join("/")}</span>`+
         (fech.length?`<br><span class="badge b-grey" title="Feriado ou unidade fechada">+${fech.length} fech./feriado</span> <span class="small muted">${fech.map(d=>DOW[dow(d)]).join("/")}</span>`:"")+`</td>`; }
     // domingos

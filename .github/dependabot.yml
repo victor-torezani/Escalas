@@ -1,0 +1,9 @@
+# Atualizações automáticas sugeridas (abre pedido de alteração; nada é aplicado sem aprovação)
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: "/"
+    schedule: { interval: monthly }
+  - package-ecosystem: npm
+    directory: "/tests"
+    schedule: { interval: monthly }

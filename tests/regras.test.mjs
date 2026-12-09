@@ -217,3 +217,12 @@ test("histórico: ninguém altera nem apaga; só o administrador lê", async () 
   await assertFails(setDoc(doc(como("admin@teste.com"), "historico/" + id), { alvo: "cadastro/principal", dados: { x: 1 }, por: "admin@teste.com", em: serverTimestamp() }));
   await assertFails(deleteDoc(doc(como("admin@teste.com"), "historico/" + id)));
 });
+test("duas pessoas gravando células diferentes do mesmo mês ao mesmo tempo: nada se perde", async () => {
+  const a = como("admin@teste.com"), g = como("gerente.a@teste.com"), ref = (db) => doc(db, "escala/a-dia__2027-01");
+  await Promise.all([
+    updateDoc(ref(a), new FieldPath("dias", "2027-01-05", "f1"), { s: "F" }, "atualizadoPor", "admin@teste.com", "atualizadoEm", serverTimestamp()),
+    updateDoc(ref(g), new FieldPath("dias", "2027-01-05", "f2"), { s: "F" }, "atualizadoPor", "gerente.a@teste.com", "atualizadoEm", serverTimestamp()),
+  ]);
+  const snap = await getDoc(ref(a)); const dia = snap.data().dias["2027-01-05"];
+  if (!dia || dia.f1?.s !== "F" || dia.f2?.s !== "F") throw new Error("alteração perdida: " + JSON.stringify(dia));
+});

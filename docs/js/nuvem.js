@@ -40,7 +40,7 @@ function splitState(s) {
   cad.teamUnit = Object.fromEntries((s.teams || []).map(t => [t.id, t.unitId || ""]));
   const empTeam = Object.fromEntries((s.employees || []).map(e => [e.id, e.teamId]));
   const esc = {};
-  for (const [d, day] of Object.entries(schedule || {})) for (const [eid, en] of Object.entries(day || {})) {
+  for (const [d, day] of Object.entries(s.schedule || {})) for (const [eid, en] of Object.entries(day || {})) {
     const tid = empTeam[eid]; if (!tid || !en) continue;
     const id = tid + "__" + d.slice(0, 7);
     const o = (esc[id] ||= { teamId: tid, unitId: cad.teamUnit[tid] || "", mes: d.slice(0, 7), dias: {} });
@@ -122,10 +122,9 @@ function gravar(k, d, prev) {
   if (k.startsWith("escala/")) {
     for (const f of ["teamId", "unitId", "mes"]) if (d[f] !== prev[f]) pares.push(f, d[f]);
     const A = prev.dias || {}, B = d.dias || {};
-    for (const dia of Object.keys(A)) if (!(dia in B)) pares.push(new FieldPath("dias", dia), deleteField());
-    for (const [dia, m] of Object.entries(B)) {
-      if (!(dia in A)) { pares.push(new FieldPath("dias", dia), m); continue; }
-      const a = A[dia] || {};
+    // sempre célula a célula (dia + funcionário), nunca o dia inteiro: não apaga o que outra pessoa gravou no mesmo dia
+    for (const dia of new Set([...Object.keys(A), ...Object.keys(B)])) {
+      const a = A[dia] || {}, m = B[dia] || {};
       for (const eid of new Set([...Object.keys(a), ...Object.keys(m)]))
         if (stable(a[eid]) !== stable(m[eid])) pares.push(new FieldPath("dias", dia, eid), m[eid] === undefined ? deleteField() : m[eid]);
     }

@@ -3,6 +3,8 @@
 //   acessos/{email}            papel: "admin" (tudo + acessos) | "gerente" (edita tudo) | "consulta" (só vê)
 //   cadastro/principal         empresas, unidades, turnos, posições, funcionários, funcionamento, regras
 //   escala/{turno}__{AAAA-MM}  escala de um turno num mês (os dias de cada funcionário do turno)
+//   historico/{id}             cópia da versão anterior antes de cada alteração (só o administrador lê)
+//   registros/{id}             registro de cada acesso ao site (só o administrador lê)
 // As permissões valem no servidor (firestore.rules); a tela só evita que a pessoa tente o que não pode.
 import { initializeApp } from "https://www.gstatic.com/firebasejs/13.4.0/firebase-app.js";
 import { getAuth, onAuthStateChanged, signInWithEmailAndPassword, signOut, sendPasswordResetEmail, updatePassword,
@@ -203,6 +205,33 @@ function listen() {
 }
 function falhaLeitura(err) { console.warn(err); if (err.code === "permission-denied") semAcesso(); else { lastErr = "sem conexão com o banco"; situacao(); } }
 
+// ---------- registro de acessos ----------
+// Grava data/hora (do servidor), o evento e o tipo de aparelho. Sem IP, localização ou o que a pessoa olhou.
+let registrou = false, tentouEntrar = false, ocultoDesde = null;
+const EVENTO = { entrada: "Entrou com senha", abertura: "Abriu o site (já conectado)", retorno: "Voltou ao site", saida: "Saiu" };
+function aparelho() {
+  const ua = navigator.userAgent || "";
+  const ipad = /iPad/.test(ua) || (/Macintosh/.test(ua) && navigator.maxTouchPoints > 1);
+  const sistema = /Windows/.test(ua) ? "Windows" : /Android/.test(ua) ? "Android" : ipad ? "iPadOS" : /iPhone|iPod/.test(ua) ? "iOS"
+    : /Macintosh|Mac OS X/.test(ua) ? "macOS" : /CrOS/.test(ua) ? "ChromeOS" : /Linux/.test(ua) ? "Linux" : "Outro";
+  const navegador = /Edg/.test(ua) ? "Edge" : /OPR\//.test(ua) ? "Opera" : /SamsungBrowser/.test(ua) ? "Samsung" : /FxiOS|Firefox\//.test(ua) ? "Firefox"
+    : /CriOS|Chrome\//.test(ua) ? "Chrome" : /Safari\//.test(ua) ? "Safari" : "Outro";
+  const w = Math.round(screen.width) || 0, h = Math.round(screen.height) || 0;
+  const tipo = ipad || (/Android/.test(ua) && !/Mobi/.test(ua)) ? "tablet" : /Mobi|iPhone|iPod|Android/.test(ua) || Math.min(w, h) <= 500 ? "celular" : "computador";
+  return { aparelho: tipo, navegador, sistema, tela: (w + "x" + h).slice(0, 12) };
+}
+function registrar(tipo) {
+  if (!EMAIL || !ACESSO) return Promise.resolve();
+  return addDoc(collection(db, "registros"), { email: EMAIL, tipo, em: serverTimestamp(), ...aparelho() })
+    .catch(e => console.warn("registro de acesso não gravado", e));
+}
+// "Voltou ao site": a página ficou aberta em segundo plano (comum no iPad) e a pessoa voltou depois de 30 min ou mais
+document.addEventListener("visibilitychange", () => {
+  if (document.hidden) { ocultoDesde = Date.now(); return; }
+  if (started && ocultoDesde && Date.now() - ocultoDesde >= 30 * 60 * 1000) registrar("retorno");
+  ocultoDesde = null;
+});
+
 // ---------- tela de login ----------
 function showLogin(msg) {
   document.body.classList.add("locked"); $("loginBox").classList.remove("hidden"); $("noAccess").classList.add("hidden");
@@ -217,9 +246,9 @@ function stop() { unsubs.forEach(u => { try { u(); } catch (e) {} }); unsubs = [
 $("loginForm").addEventListener("submit", async e => {
   e.preventDefault(); const em = $("loginEmail").value.trim(), pw = $("loginPass").value;
   if (!okEmail(em) || !pw) { $("loginMsg").textContent = "Informe e-mail e senha."; return; }
-  $("loginBtn").disabled = true; $("loginMsg").textContent = "Entrando…";
+  $("loginBtn").disabled = true; $("loginMsg").textContent = "Entrando…"; tentouEntrar = true;
   try { await signInWithEmailAndPassword(auth, em, pw); }
-  catch (err) { $("loginMsg").textContent = err.code === "auth/too-many-requests" ? "Muitas tentativas. Aguarde alguns minutos e tente de novo." : err.code === "auth/network-request-failed" ? "Sem conexão com a internet." : "E-mail ou senha incorretos."; }
+  catch (err) { tentouEntrar = false; $("loginMsg").textContent = err.code === "auth/too-many-requests" ? "Muitas tentativas. Aguarde alguns minutos e tente de novo." : err.code === "auth/network-request-failed" ? "Sem conexão com a internet." : "E-mail ou senha incorretos."; }
   finally { $("loginBtn").disabled = false; }
 });
 $("forgotBtn").addEventListener("click", async () => {
@@ -230,7 +259,7 @@ $("forgotBtn").addEventListener("click", async () => {
 $("noAccessOut").addEventListener("click", () => signOut(auth));
 
 onAuthStateChanged(auth, user => {
-  stop();
+  stop(); registrou = false;
   if (!user) { EMAIL = null; ACESSO = null; window.setState(window.defaults({})); if (window.ui) window.ui.pending = null; showLogin(); return; }
   EMAIL = (user.email || "").toLowerCase();
   status("Conectando…");
@@ -238,6 +267,7 @@ onAuthStateChanged(auth, user => {
     if (!snap.exists()) { ACESSO = null; stop(); semAcesso(); return; }
     const prev = ACESSO?.papel; ACESSO = snap.data();
     applyRole(); calcUltima(); situacao();
+    if (!registrou) { registrou = true; registrar(tentouEntrar ? "entrada" : "abertura"); tentouEntrar = false; }
     if (!unsubs.length || unsubs.length === 1) listen();
     else if (prev !== ACESSO.papel) { window.render(); renderAcessos(); }
   }, err => { console.warn(err); semAcesso(); }));
@@ -248,6 +278,8 @@ function applyRole() {
   document.body.classList.remove("papel-admin", "papel-gerente", "papel-consulta");
   document.body.classList.add("papel-" + (ACESSO?.papel || "consulta"));
   $("userInfo").textContent = meuNome() + " · " + (PAPEL[ACESSO?.papel] || "?"); $("userInfo").title = EMAIL;
+  // Configuração é só do administrador: se o nível mudar com a tela aberta, volta para a escala
+  if (!isAdmin() && window.ui?.tab === "config") document.querySelector('.tab[data-tab="grade"]')?.click();
 }
 function afterStart() {
   document.body.classList.remove("locked"); $("loginBox").classList.add("hidden"); $("noAccess").classList.add("hidden");
@@ -257,6 +289,7 @@ function afterStart() {
 }
 $("logoutBtn").addEventListener("click", async () => {
   if (window.ui?.pending && !(await window.uiConfirm("Há uma proposta em revisão que não foi aplicada. Sair mesmo assim?"))) return;
+  await Promise.race([registrar("saida"), new Promise(r => setTimeout(r, 2000))]);
   await signOut(auth); location.reload();
 });
 $("pwdBtn").addEventListener("click", () => {
@@ -286,8 +319,9 @@ function renderAcessos() {
   if (!unsubAc) { unsubAc = onSnapshot(collection(db, "acessos"), qs => { acessos = new Map(qs.docs.map(d => [d.id, d.data()])); renderAcessos(); calcUltima(); situacao(); }, e => console.warn(e)); unsubs.push(() => { unsubAc && unsubAc(); unsubAc = null; }); }
   const esc = window.esc, DESC = { admin: "edita tudo e libera acessos", gerente: "edita tudo", consulta: "só vê" };
   const rows = [...acessos.entries()].sort((a, b) => (a[1].nome || a[0]).localeCompare(b[1].nome || b[0])).map(([em, a]) => `<tr><td>${a.nome ? esc(a.nome) : '<span class="muted">sem nome</span>'}</td><td>${esc(em)}</td><td>${esc(PAPEL[a.papel] || a.papel)}</td><td class="small muted">${esc(DESC[a.papel] || "")}</td>
-    <td class="r"><button class="ghost sm" data-ac-edit="${esc(em)}">Editar</button> ${em === EMAIL ? '<span class="small muted">você</span>' : `<button class="ghost sm" data-ac-del="${esc(em)}" style="color:var(--danger)">Remover</button>`}</td></tr>`).join("");
-  box.innerHTML = `<table class="list"><thead><tr><th>Nome</th><th>E-mail</th><th>Nível</th><th>Pode</th><th></th></tr></thead><tbody>${rows || '<tr><td colspan="5" class="muted">Nenhum acesso cadastrado.</td></tr>'}</tbody></table>`;
+    <td class="small">${ultimoAcesso(em)}</td>
+    <td class="r"><button class="ghost sm" data-ac-reg="${esc(em)}">Ver acessos</button> <button class="ghost sm" data-ac-edit="${esc(em)}">Editar</button> ${em === EMAIL ? '<span class="small muted">você</span>' : `<button class="ghost sm" data-ac-del="${esc(em)}" style="color:var(--danger)">Remover</button>`}</td></tr>`).join("");
+  box.innerHTML = `<table class="list"><thead><tr><th>Nome</th><th>E-mail</th><th>Nível</th><th>Pode</th><th>Último acesso</th><th></th></tr></thead><tbody>${rows || '<tr><td colspan="6" class="muted">Nenhum acesso cadastrado.</td></tr>'}</tbody></table>`;
 }
 function acessoForm(em) {
   const a = em ? acessos.get(em) : { papel: "gerente" }; const esc = window.esc;
@@ -310,6 +344,37 @@ function acessoForm(em) {
     catch (err) { $$("#acMsg").textContent = "Não foi possível salvar (" + err.code + ")."; }
   };
 }
+// ---------- registro de acessos: consulta (administrador) ----------
+let registros = null, carregandoReg = false; // últimos 500 registros de todos os usuários
+const quando = r => r.em?.toDate ? r.em.toDate() : null;
+const dataHora = q => q ? q.toLocaleDateString("pt-BR") + " " + hhmm(q) : "—";
+async function carregarRegistros() {
+  if (!isAdmin() || carregandoReg) return; carregandoReg = true;
+  try { const qs = await getDocs(query(collection(db, "registros"), orderBy("em", "desc"), limit(500))); registros = qs.docs.map(d => d.data()); }
+  catch (err) { console.warn(err); registros = registros || []; }
+  finally { carregandoReg = false; renderAcessos(); }
+}
+function ultimoAcesso(em) {
+  if (!registros) return '<span class="muted">…</span>';
+  const r = registros.find(x => x.email === em && x.tipo !== "saida"); if (!r) return '<span class="muted">nenhum registrado</span>';
+  return window.esc(dataHora(quando(r)) + " · " + r.aparelho);
+}
+function verRegistros(em) {
+  const esc = window.esc, a = acessos.get(em) || {}, meus = (registros || []).filter(x => x.email === em);
+  const desde = Date.now() - 30 * 864e5, ultimos30 = meus.filter(x => x.tipo !== "saida" && (quando(x)?.getTime() || 0) >= desde).length;
+  const aparelhos = [...new Set(meus.map(x => x.aparelho + " · " + x.navegador + " · " + x.sistema))];
+  const linhas = meus.map(x => `<tr><td>${esc(dataHora(quando(x)))}</td><td>${esc(EVENTO[x.tipo] || x.tipo)}</td><td>${esc(x.aparelho + " · " + x.navegador + " · " + x.sistema)}</td><td class="small muted">${esc(x.tela || "")}</td></tr>`).join("");
+  const host = $("modalHost");
+  host.innerHTML = `<div class="modal-bg"><div class="modal" style="max-width:760px"><h2>Acessos de ${esc(a.nome || em)}</h2>
+    <p class="small muted">${esc(em)}</p>
+    <p><b>Último acesso:</b> ${ultimoAcesso(em)}<br><b>Acessos nos últimos 30 dias:</b> ${ultimos30}<br><b>Aparelhos usados:</b> ${aparelhos.length ? esc(aparelhos.join("; ")) : "—"}</p>
+    <div style="max-height:50vh;overflow:auto">${linhas ? `<table class="list"><thead><tr><th>Data e hora</th><th>Evento</th><th>Aparelho</th><th>Tela</th></tr></thead><tbody>${linhas}</tbody></table>` : '<p class="small muted">Nenhum acesso registrado ainda. O registro começou a valer com esta versão do site.</p>'}</div>
+    <p class="small muted" style="margin-top:8px">Considera os 500 registros mais recentes de todos os usuários. "Abriu o site" é quando a pessoa entra já conectada; "Voltou ao site" é quando a página ficou aberta em segundo plano por 30 min ou mais.</p>
+    <div class="row"><span class="spacer"></span><button class="secondary" id="regAtualizar">Atualizar</button><button id="regFechar">Fechar</button></div></div></div>`;
+  host.querySelector("#regFechar").onclick = () => host.innerHTML = "";
+  host.querySelector("#regAtualizar").onclick = async () => { await carregarRegistros(); verRegistros(em); };
+}
+
 // ---------- histórico de versões (administrador) ----------
 function rotuloDoc(k) {
   if (k === "cadastro/principal") return "Cadastros, funcionamento e regras";
@@ -346,7 +411,8 @@ window.cloudBackupDone = () => { try { localStorage.setItem("escalas.ultimoBacku
 document.addEventListener("click", async e => {
   if (e.target.closest("#histBtn")) { if (isAdmin()) carregarHistorico(); return; }
   const hb = e.target.closest("[data-hist]"); if (hb) { if (isAdmin()) restaurar(hb.dataset.hist); return; }
-  if (e.target.closest("#cfgBtn")) setTimeout(backupInfo, 0);
+  if (e.target.closest("#cfgBtn")) { setTimeout(backupInfo, 0); if (isAdmin()) carregarRegistros(); }
+  const rg = e.target.closest("[data-ac-reg]"); if (rg) { if (!isAdmin()) return; if (!registros) await carregarRegistros(); verRegistros(rg.dataset.acReg); return; }
   if (e.target.closest("#acNew")) { acessoForm(null); return; }
   const ed = e.target.closest("[data-ac-edit]"); if (ed) { acessoForm(ed.dataset.acEdit); return; }
   const dl = e.target.closest("[data-ac-del]"); if (dl) {

@@ -157,6 +157,7 @@ body.nuvem.papel-admin .adminonly{display:inline-block!important}
 body.nuvem.papel-admin .adminblock{display:block}
 .userbar{margin-top:4px;font-size:.85rem}
 .cfgwrap{position:relative}
+body.nuvem:not(.papel-admin) #cfgBtn{display:none} /* Configuração: só administrador */
 #syncInfo{position:absolute;top:100%;right:0;margin-top:3px;white-space:nowrap;font-size:.78rem;font-weight:600;text-align:right;line-height:1.3}
 #syncInfo .syncsub{font-weight:400;color:#6b7280}
 #syncInfo.ok{color:var(--success)} #syncInfo.err{color:var(--danger)} #syncInfo.warn{color:#b45309} #syncInfo.muted{color:#6b7280}

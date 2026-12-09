@@ -75,7 +75,7 @@ function init(){
   document.getElementById("tabs").onclick=e=>{const b=e.target.closest(".tab");if(!b)return;ui.tab=b.dataset.tab;
     document.querySelectorAll(".tab").forEach(x=>x.classList.toggle("active",x===b));
     document.querySelectorAll("section[id^=tab-]").forEach(s=>s.classList.toggle("hidden",s.id!=="tab-"+ui.tab)); closePop(); render();};
-  document.getElementById("cfgBtn").onclick=()=>{ ui.tab="config"; document.querySelectorAll(".tab").forEach(x=>x.classList.remove("active"));
+  document.getElementById("cfgBtn").onclick=()=>{ if(!ehAdmin()) return; ui.tab="config"; document.querySelectorAll(".tab").forEach(x=>x.classList.remove("active"));
     document.querySelectorAll("section[id^=tab-]").forEach(s=>s.classList.toggle("hidden",s.id!=="tab-config")); closePop(); render(); };
   document.getElementById("prevBtn").onclick=()=>{ui.viewStart=addDays(ui.viewStart,-7);render();};
   document.getElementById("nextBtn").onclick=()=>{ui.viewStart=addDays(ui.viewStart,7);render();};

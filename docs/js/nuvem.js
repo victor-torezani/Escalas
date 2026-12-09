@@ -206,9 +206,8 @@ function listen() {
 function falhaLeitura(err) { console.warn(err); if (err.code === "permission-denied") semAcesso(); else { lastErr = "sem conexão com o banco"; situacao(); } }
 
 // ---------- registro de acessos ----------
-// Grava data/hora (do servidor), o evento e o tipo de aparelho. Sem IP, localização ou o que a pessoa olhou.
-let registrou = false, tentouEntrar = false, ocultoDesde = null;
-const EVENTO = { entrada: "Entrou com senha", abertura: "Abriu o site (já conectado)", retorno: "Voltou ao site", saida: "Saiu" };
+// Grava data/hora (do servidor) e o tipo de aparelho de cada acesso. Sem IP, localização ou o que a pessoa olhou.
+let registrou = false, ocultoDesde = null;
 function aparelho() {
   const ua = navigator.userAgent || "";
   const ipad = /iPad/.test(ua) || (/Macintosh/.test(ua) && navigator.maxTouchPoints > 1);
@@ -220,15 +219,15 @@ function aparelho() {
   const tipo = ipad || (/Android/.test(ua) && !/Mobi/.test(ua)) ? "tablet" : /Mobi|iPhone|iPod|Android/.test(ua) || Math.min(w, h) <= 500 ? "celular" : "computador";
   return { aparelho: tipo, navegador, sistema, tela: (w + "x" + h).slice(0, 12) };
 }
-function registrar(tipo) {
+function registrar() {
   if (!EMAIL || !ACESSO) return Promise.resolve();
-  return addDoc(collection(db, "registros"), { email: EMAIL, tipo, em: serverTimestamp(), ...aparelho() })
+  return addDoc(collection(db, "registros"), { email: EMAIL, em: serverTimestamp(), ...aparelho() })
     .catch(e => console.warn("registro de acesso não gravado", e));
 }
-// "Voltou ao site": a página ficou aberta em segundo plano (comum no iPad) e a pessoa voltou depois de 30 min ou mais
+// Também conta como acesso voltar à página depois de 30 min ou mais em segundo plano (comum no iPad, que fica aberto por dias)
 document.addEventListener("visibilitychange", () => {
   if (document.hidden) { ocultoDesde = Date.now(); return; }
-  if (started && ocultoDesde && Date.now() - ocultoDesde >= 30 * 60 * 1000) registrar("retorno");
+  if (started && ocultoDesde && Date.now() - ocultoDesde >= 30 * 60 * 1000) registrar();
   ocultoDesde = null;
 });
 
@@ -246,9 +245,9 @@ function stop() { unsubs.forEach(u => { try { u(); } catch (e) {} }); unsubs = [
 $("loginForm").addEventListener("submit", async e => {
   e.preventDefault(); const em = $("loginEmail").value.trim(), pw = $("loginPass").value;
   if (!okEmail(em) || !pw) { $("loginMsg").textContent = "Informe e-mail e senha."; return; }
-  $("loginBtn").disabled = true; $("loginMsg").textContent = "Entrando…"; tentouEntrar = true;
+  $("loginBtn").disabled = true; $("loginMsg").textContent = "Entrando…";
   try { await signInWithEmailAndPassword(auth, em, pw); }
-  catch (err) { tentouEntrar = false; $("loginMsg").textContent = err.code === "auth/too-many-requests" ? "Muitas tentativas. Aguarde alguns minutos e tente de novo." : err.code === "auth/network-request-failed" ? "Sem conexão com a internet." : "E-mail ou senha incorretos."; }
+  catch (err) { $("loginMsg").textContent = err.code === "auth/too-many-requests" ? "Muitas tentativas. Aguarde alguns minutos e tente de novo." : err.code === "auth/network-request-failed" ? "Sem conexão com a internet." : "E-mail ou senha incorretos."; }
   finally { $("loginBtn").disabled = false; }
 });
 $("forgotBtn").addEventListener("click", async () => {
@@ -267,7 +266,7 @@ onAuthStateChanged(auth, user => {
     if (!snap.exists()) { ACESSO = null; stop(); semAcesso(); return; }
     const prev = ACESSO?.papel; ACESSO = snap.data();
     applyRole(); calcUltima(); situacao();
-    if (!registrou) { registrou = true; registrar(tentouEntrar ? "entrada" : "abertura"); tentouEntrar = false; }
+    if (!registrou) { registrou = true; registrar(); }
     if (!unsubs.length || unsubs.length === 1) listen();
     else if (prev !== ACESSO.papel) { window.render(); renderAcessos(); }
   }, err => { console.warn(err); semAcesso(); }));
@@ -289,7 +288,6 @@ function afterStart() {
 }
 $("logoutBtn").addEventListener("click", async () => {
   if (window.ui?.pending && !(await window.uiConfirm("Há uma proposta em revisão que não foi aplicada. Sair mesmo assim?"))) return;
-  await Promise.race([registrar("saida"), new Promise(r => setTimeout(r, 2000))]);
   await signOut(auth); location.reload();
 });
 $("pwdBtn").addEventListener("click", () => {
@@ -356,20 +354,20 @@ async function carregarRegistros() {
 }
 function ultimoAcesso(em) {
   if (!registros) return '<span class="muted">…</span>';
-  const r = registros.find(x => x.email === em && x.tipo !== "saida"); if (!r) return '<span class="muted">nenhum registrado</span>';
+  const r = registros.find(x => x.email === em); if (!r) return '<span class="muted">nenhum registrado</span>';
   return window.esc(dataHora(quando(r)) + " · " + r.aparelho);
 }
 function verRegistros(em) {
   const esc = window.esc, a = acessos.get(em) || {}, meus = (registros || []).filter(x => x.email === em);
-  const desde = Date.now() - 30 * 864e5, ultimos30 = meus.filter(x => x.tipo !== "saida" && (quando(x)?.getTime() || 0) >= desde).length;
+  const desde = Date.now() - 30 * 864e5, ultimos30 = meus.filter(x => (quando(x)?.getTime() || 0) >= desde).length;
   const aparelhos = [...new Set(meus.map(x => x.aparelho + " · " + x.navegador + " · " + x.sistema))];
-  const linhas = meus.map(x => `<tr><td>${esc(dataHora(quando(x)))}</td><td>${esc(EVENTO[x.tipo] || x.tipo)}</td><td>${esc(x.aparelho + " · " + x.navegador + " · " + x.sistema)}</td><td class="small muted">${esc(x.tela || "")}</td></tr>`).join("");
+  const linhas = meus.map(x => `<tr><td>${esc(dataHora(quando(x)))}</td><td>${esc(x.aparelho + " · " + x.navegador + " · " + x.sistema)}</td><td class="small muted">${esc(x.tela || "")}</td></tr>`).join("");
   const host = $("modalHost");
   host.innerHTML = `<div class="modal-bg"><div class="modal" style="max-width:760px"><h2>Acessos de ${esc(a.nome || em)}</h2>
     <p class="small muted">${esc(em)}</p>
     <p><b>Último acesso:</b> ${ultimoAcesso(em)}<br><b>Acessos nos últimos 30 dias:</b> ${ultimos30}<br><b>Aparelhos usados:</b> ${aparelhos.length ? esc(aparelhos.join("; ")) : "—"}</p>
-    <div style="max-height:50vh;overflow:auto">${linhas ? `<table class="list"><thead><tr><th>Data e hora</th><th>Evento</th><th>Aparelho</th><th>Tela</th></tr></thead><tbody>${linhas}</tbody></table>` : '<p class="small muted">Nenhum acesso registrado ainda. O registro começou a valer com esta versão do site.</p>'}</div>
-    <p class="small muted" style="margin-top:8px">Considera os 500 registros mais recentes de todos os usuários. "Abriu o site" é quando a pessoa entra já conectada; "Voltou ao site" é quando a página ficou aberta em segundo plano por 30 min ou mais.</p>
+    <div style="max-height:50vh;overflow:auto">${linhas ? `<table class="list"><thead><tr><th>Data e hora</th><th>Aparelho</th><th>Tela</th></tr></thead><tbody>${linhas}</tbody></table>` : '<p class="small muted">Nenhum acesso registrado ainda. O registro começou a valer com esta versão do site.</p>'}</div>
+    <p class="small muted" style="margin-top:8px">Considera os 500 registros mais recentes de todos os usuários. Conta como acesso entrar ou abrir o site, e também voltar a ele depois de 30 min ou mais com a página em segundo plano.</p>
     <div class="row"><span class="spacer"></span><button class="secondary" id="regAtualizar">Atualizar</button><button id="regFechar">Fechar</button></div></div></div>`;
   host.querySelector("#regFechar").onclick = () => host.innerHTML = "";
   host.querySelector("#regAtualizar").onclick = async () => { await carregarRegistros(); verRegistros(em); };

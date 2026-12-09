@@ -20,7 +20,6 @@
       <button type="submit" id="loginBtn">Entrar</button>
       <button type="button" class="ghost" id="forgotBtn">Esqueci a senha</button>
       <p class="small" id="loginMsg" aria-live="polite"></p>
-      <p class="small muted">Por segurança, o sistema registra a data, a hora e o tipo de aparelho de cada acesso.</p>
     </form>
   </div>
   <div id="noAccess" class="loginbox hidden">
@@ -211,7 +210,7 @@
     <div class="adminblock">
     <div class="row" style="justify-content:space-between;margin-top:18px"><h3 style="margin:0">Acessos</h3><button id="acNew">+ Novo acesso</button></div>
     <p class="small muted">Quem pode entrar e o que pode fazer. <b>Administrador</b>: edita tudo e libera acessos. <b>Gerente</b>: edita tudo (escala, cadastros, funcionamento, regras, propostas). <b>Consulta</b>: só vê. Para entrar, a pessoa também precisa de usuário criado no Firebase (Authentication → Usuários) com o mesmo e-mail; remover o acesso aqui corta na hora.</p>
-    <p class="small muted">Por segurança, cada acesso fica registrado com data, hora, evento (entrou com senha, abriu o site, voltou depois de 30 min, saiu) e tipo de aparelho (aparelho, navegador, sistema e tamanho da tela). Não é registrado endereço IP, localização nem o que a pessoa olhou. Use <b>Ver acessos</b> em cada linha.</p>
+    <p class="small muted">Por segurança, cada acesso ao site fica registrado com data, hora e tipo de aparelho (aparelho, navegador, sistema e tamanho da tela). Conta como acesso entrar ou abrir o site, e também voltar a ele depois de 30 minutos ou mais com a página parada em segundo plano. Não é registrado endereço IP, localização nem o que a pessoa olhou. Use <b>Ver acessos</b> em cada linha.</p>
     <div id="acessosOut"></div>
     <div class="row" style="justify-content:space-between;margin-top:18px"><h3 style="margin:0">Histórico de versões</h3><button class="secondary" id="histBtn">Ver últimas versões</button></div>
     <p class="small muted">Antes de cada alteração o sistema guarda automaticamente a versão anterior de cada parte (no máximo uma cópia a cada 30 minutos por parte). As cópias não podem ser alteradas nem apagadas pelo site. Use para desfazer um erro ou uma alteração indevida.</p>

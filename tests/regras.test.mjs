@@ -228,25 +228,24 @@ test("duas pessoas gravando células diferentes do mesmo mês ao mesmo tempo: na
 });
 
 // ---- registro de acessos ----
-const reg = (email, extra = {}) => ({ email, tipo: "entrada", em: serverTimestamp(), aparelho: "tablet", navegador: "Safari", sistema: "iPadOS", tela: "1180x820", ...extra });
+const reg = (email, extra = {}) => ({ email, em: serverTimestamp(), aparelho: "tablet", navegador: "Safari", sistema: "iPadOS", tela: "1180x820", ...extra });
 test("registro de acesso: qualquer nível registra o próprio; visitante e sem acesso não", async () => {
   for (const em of ["admin@teste.com", "gerente.a@teste.com", "consulta@teste.com"])
     await assertSucceeds(addDoc(collection(como(em), "registros"), reg(em)));
   await assertFails(addDoc(collection(como("estranho@teste.com"), "registros"), reg("estranho@teste.com")));
   await assertFails(addDoc(collection(visitante(), "registros"), reg("x@teste.com")));
 });
-test("registro de acesso: rejeita e-mail de outra pessoa, hora falsa, valores fora da lista e campos extras", async () => {
+test("registro de acesso: rejeita e-mail de outra pessoa, hora falsa, aparelho fora da lista e campos extras (ex.: IP)", async () => {
   const db = como("consulta@teste.com"), col = collection(db, "registros"), me = "consulta@teste.com";
   await assertFails(addDoc(col, reg("admin@teste.com")));
   await assertFails(addDoc(col, reg(me, { em: new Date(2020, 0, 1) })));
-  await assertFails(addDoc(col, reg(me, { tipo: "outro" })));
   await assertFails(addDoc(col, reg(me, { aparelho: "geladeira" })));
   await assertFails(addDoc(col, reg(me, { navegador: "<script>" })));
   await assertFails(addDoc(col, reg(me, { ip: "1.2.3.4" })));
 });
 test("registro de acesso: só o administrador lê; ninguém altera nem apaga", async () => {
   let id;
-  await env.withSecurityRulesDisabled(async ctx => { const r = await addDoc(collection(ctx.firestore(), "registros"), { email: "gerente.a@teste.com", tipo: "entrada", em: new Date() }); id = r.id; });
+  await env.withSecurityRulesDisabled(async ctx => { const r = await addDoc(collection(ctx.firestore(), "registros"), { email: "gerente.a@teste.com", em: new Date() }); id = r.id; });
   await assertSucceeds(getDocs(collection(como("admin@teste.com"), "registros")));
   await assertFails(getDocs(collection(como("gerente.a@teste.com"), "registros")));
   await assertFails(getDoc(doc(como("gerente.a@teste.com"), "registros/" + id)));

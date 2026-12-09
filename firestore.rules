@@ -84,15 +84,14 @@ service cloud.firestore {
       allow update, delete: if false;
     }
 
-    // Registro de acessos: data/hora, tipo de evento e tipo de aparelho de cada entrada no site.
+    // Registro de acessos: data/hora e tipo de aparelho de cada acesso ao site.
     // Cada pessoa só registra o próprio acesso, com a hora do servidor. Só o administrador lê.
     // Ninguém altera nem apaga pelo site.
     match /registros/{id} {
       allow create: if temAcesso()
-        && request.resource.data.keys().hasOnly(['email', 'tipo', 'em', 'aparelho', 'navegador', 'sistema', 'tela'])
+        && request.resource.data.keys().hasOnly(['email', 'em', 'aparelho', 'navegador', 'sistema', 'tela'])
         && request.resource.data.email == email()
         && request.resource.data.em == request.time
-        && request.resource.data.tipo in ['entrada', 'abertura', 'retorno', 'saida']
         && request.resource.data.aparelho in ['computador', 'tablet', 'celular']
         && textoSeguro(request.resource.data.navegador, 20)
         && textoSeguro(request.resource.data.sistema, 20)

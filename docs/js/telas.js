@@ -15,7 +15,7 @@ function render(){
   document.getElementById("viewStart").value=ui.viewStart; document.getElementById("viewWeeks").value=String(ui.viewWeeks);
   document.getElementById("periodInfo").textContent=brFull(ui.viewStart)+" a "+brFull(periodEnd());
   const b=document.getElementById("alertBadge"); b.textContent=nErr; b.className="badge "+(nErr?"b-err":"b-ok");
-  ({grade:renderGrade,setor:renderSector,resumo:renderResumo,alertas:renderAlerts,gerar:renderGen,funcionamento:renderFunc,cadastros:renderCad,regras:renderRules,config:()=>{}})[ui.tab]();
+  ({grade:renderGrade,setor:renderSector,resumo:renderResumo,alertas:renderAlerts,gerar:renderGen,funcionamento:renderFunc,cadastros:renderCad,regras:renderRules,config:renderPendencias})[ui.tab]();
 }
 function empLabel(e){
   const sx=e.sex==="F"?'<span class="sexF" title="Feminino">♀</span>':e.sex==="M"?'<span class="sexM" title="Masculino">♂</span>':'<span class="sexU" title="Sexo não informado">?</span>';
@@ -307,6 +307,16 @@ function renderRules(){
         return `<tr><td>${esc(teamLabel(t))}</td><td><input type="time" data-ht="${esc(t.id)}" data-hk="entrada" value="${p?.entrada||""}"></td><td><input type="time" data-ht="${esc(t.id)}" data-hk="intervalo" value="${p?.intervalo||""}"></td>
           <td>${cc?(cc.intervaloOk?cc.saida:'<span class="badge b-warn">intervalo fora da jornada</span>'):'<span class="muted">—</span>'}</td><td>${p?`<a href="#" data-htdel="${esc(t.id)}">limpar</a>`:""}</td></tr>`; }).join("")+`</tbody></table>`; }
   if(document.getElementById("savedInfo")) document.getElementById("savedInfo").textContent=NUVEM_ON?"Os dados ficam no banco de dados (Firebase), compartilhados entre os usuários.":state.savedAt?"Último salvamento neste navegador: "+new Date(state.savedAt).toLocaleString("pt-BR"):"";
+}
+
+// ---------- pendências (Configuração, administrador) ----------
+function renderPendencias(){
+  const out=document.getElementById("pendOut"); if(!out) return;
+  const L=[...(C().pendencias||[])].sort((a,b)=>(a.feito?1:0)-(b.feito?1:0));
+  out.innerHTML=L.length?'<table class="list"><tbody>'+L.map(p=>`<tr><td style="width:28px"><input type="checkbox" data-pend-ok="${esc(p.id)}" ${p.feito?"checked":""}></td>
+    <td${p.feito?' style="text-decoration:line-through;color:var(--muted)"':""}>${esc(p.texto)}</td>
+    <td class="small muted" style="white-space:nowrap">${p.feito?"concluída em "+brFull(p.feito):"desde "+brFull(p.criado)}</td>
+    <td><a href="#" data-pend-del="${esc(p.id)}" title="Remover">✕</a></td></tr>`).join("")+'</tbody></table>':'<p class="small muted">Nenhuma pendência.</p>';
 }
 
 // ---------- popover de célula ----------

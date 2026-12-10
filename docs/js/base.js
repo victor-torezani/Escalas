@@ -2,6 +2,15 @@
 "use strict";
 const SAFE_ID=/^[A-Za-z0-9_-]{1,80}$/, SAFE_COLOR=/^#[0-9a-fA-F]{3,8}$/;
 const limpaTxt=v=>typeof v==="string"?v.replace(/[<>"`]/g,""):v;
+// Declarados no topo: são usados na carga inicial dos dados (antes do resto do arquivo).
+const SAFE_HM=/^([01]\d|2[0-3]):[0-5]\d$/, SAFE_DATE=/^\d{4}-\d{2}-\d{2}$/;
+const PEND_INICIAIS=[
+  "Extrato do banco de horas por funcionário (lançamentos, FC na escala e saldo), para imprimir e colher a assinatura.",
+  "Integração com o ponto físico dos funcionários (e depois com a folha de pagamento).",
+  "Conferir com o advogado e a convenção do SINTHORESP: adicional noturno, intervalo, acordo de banco de horas e mudança de horário.",
+  "Gravar cada funcionário separadamente no banco, para uma edição simultânea não sobrescrever a outra.",
+  "Avaliar o backup automático do Firebase (plano Blaze, pago).",
+  "Justificar alertas e imprimir o relatório de alertas do mês."];
 if(window.top!==window.self){ document.documentElement.style.display="none"; } // não abre dentro de outro site (clickjacking)
 const NUVEM_ON=!!window.FIREBASE_CONFIG; // site publicado: dados no Firebase, nada da escala fica guardado no navegador
 const SEED = null; // os dados ficam fora do código (importação ou banco)
@@ -58,7 +67,6 @@ function setState(s){ state=s; }
 function clone(o){return JSON.parse(JSON.stringify(o));}
 // ---------- higiene dos dados (defesa contra conteúdo malicioso gravado no banco ou importado) ----------
 // identificadores só com letras, números, _ e -; cores só #RGB/#RRGGBB; textos sem < > " `
-const SAFE_HM=/^([01]\d|2[0-3]):[0-5]\d$/, SAFE_DATE=/^\d{4}-\d{2}-\d{2}$/;
 function limpaHorarios(h){ // [{desde,entrada,intervalo,jornada,ciencia?}] em ordem de vigência
   if(!Array.isArray(h)) return [];
   return h.filter(r=>r&&SAFE_DATE.test(r.desde)&&SAFE_HM.test(r.entrada)&&SAFE_HM.test(r.intervalo)&&Number.isInteger(r.jornada)&&r.jornada>=60&&r.jornada<=720)
@@ -68,6 +76,10 @@ function limpaHorarios(h){ // [{desde,entrada,intervalo,jornada,ciencia?}] em or
 function limpaHorarioTurno(h){ // {turno: {entrada, intervalo}} — horário padrão de cada turno
   const o={}; if(h&&typeof h==="object") for(const [k,v] of Object.entries(h)) if(SAFE_ID.test(k)&&v&&SAFE_HM.test(v.entrada)&&SAFE_HM.test(v.intervalo)) o[k]={entrada:v.entrada,intervalo:v.intervalo};
   return o; }
+function limpaPendencias(p){ // [{id, texto, criado, feito?}]
+  if(!Array.isArray(p)) return PEND_INICIAIS.map((t,i)=>({id:"p"+(i+1),texto:t,criado:"2026-12-10"}));
+  return p.filter(x=>x&&SAFE_ID.test(x.id||"")&&typeof x.texto==="string"&&x.texto.trim()&&SAFE_DATE.test(x.criado||""))
+    .map(x=>{ const o={id:x.id,texto:limpaTxt(x.texto).slice(0,300),criado:x.criado}; if(SAFE_DATE.test(x.feito||"")) o.feito=x.feito; return o; }).slice(0,200); }
 function sanitizeState(s){
   const map={}; let n=0;
   for(const k of ["companies","units","teams","positions","employees"]) for(const x of (s[k]||[])){
@@ -88,6 +100,7 @@ function sanitizeState(s){
 function defaults(s){
   s.config=Object.assign({ruleStart:"2026-12-16",weekMode:"mon",maxConsecutive:5,sundayWeeks:{M:4,F:2},restsPerWeek:2,preRestsPerWeek:1,use8h24:false,avisarHorario:false,closedCountsAsRest:true,consecutiveOffs:"prefer",companyName:""},s.config||{});
   s.config.horarioTurno=limpaHorarioTurno(s.config.horarioTurno);
+  s.config.pendencias=limpaPendencias(s.config.pendencias);
   delete s.config.unknownSexAs; s.config.sundayWeeks=Object.assign({M:4,F:2},s.config.sundayWeeks||{});
   for(const k of ["teams","positions","employees"]) if(!Array.isArray(s[k])) s[k]=[];
   if(!s.schedule||typeof s.schedule!=="object") s.schedule={};

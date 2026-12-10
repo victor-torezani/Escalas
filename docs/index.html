@@ -215,6 +215,10 @@
     <div class="row" style="justify-content:space-between;margin-top:18px"><h3 style="margin:0">Histórico de versões</h3><button class="secondary" id="histBtn">Ver últimas versões</button></div>
     <p class="small muted">O sistema guarda automaticamente <b>uma cópia por dia</b> de cada parte (cadastros e a escala de cada turno em cada mês), com a versão de antes da primeira alteração do dia. Antes de importar JSON, aplicar uma proposta ou restaurar, guarda uma cópia extra. As cópias não podem ser alteradas nem apagadas pelo site. Use para desfazer um erro ou uma alteração indevida. Para segurança fora do Firebase, continue exportando o JSON toda semana.</p>
     <div id="histOut"></div>
+    <div class="row" style="justify-content:space-between;margin-top:18px"><h3 style="margin:0">Pendências</h3></div>
+    <p class="small muted">Ideias e melhorias para avaliar depois. Marque quando concluir.</p>
+    <div id="pendOut"></div>
+    <div class="row" style="margin-top:6px"><input type="text" id="pendNova" maxlength="300" placeholder="Nova pendência" style="flex:1"><button class="secondary" id="pendAdd">Adicionar</button></div>
     </div>
   </section>
   <section id="tab-regras" class="card hidden">

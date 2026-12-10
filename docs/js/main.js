@@ -167,6 +167,14 @@ function init(){
   const cfgMap={cStart:v=>C().ruleStart=v,cWeekMode:v=>C().weekMode=v,cRests:v=>C().restsPerWeek=+v,cPreRests:v=>C().preRestsPerWeek=+v,cMaxConsec:v=>C().maxConsecutive=+v,
     cSunM:v=>C().sundayWeeks.M=+v,cSunF:v=>C().sundayWeeks.F=+v,cConsec:v=>C().consecutiveOffs=v,cClosedRest:v=>C().closedCountsAsRest=v==="1",c8h24:v=>C().use8h24=v==="1",cAvisoHor:v=>C().avisarHorario=v==="1"};
   // horário padrão de cada turno (aba Regras)
+  // pendências (Configuração)
+  document.getElementById("pendAdd").onclick=()=>{ if(!ehAdmin()) return; const i=document.getElementById("pendNova"), t=limpaTxt(i.value||"").trim().slice(0,300); if(!t) return;
+    const L=C().pendencias=C().pendencias||[]; L.push({id:"p"+Date.now().toString(36),texto:t,criado:todayIso()}); i.value=""; changed(); renderPendencias(); };
+  document.getElementById("pendNova").addEventListener("keydown",ev=>{ if(ev.key==="Enter") document.getElementById("pendAdd").click(); });
+  document.getElementById("pendOut").addEventListener("change",ev=>{ const c=ev.target.closest("[data-pend-ok]"); if(!c||!ehAdmin()) return;
+    const p=(C().pendencias||[]).find(x=>x.id===c.dataset.pendOk); if(!p) return; if(c.checked) p.feito=todayIso(); else delete p.feito; changed(); renderPendencias(); });
+  document.getElementById("pendOut").addEventListener("click",async ev=>{ const a=ev.target.closest("[data-pend-del]"); if(!a) return; ev.preventDefault(); if(!ehAdmin()) return;
+    if(!(await uiConfirm("Remover esta pendência?"))) return; C().pendencias=(C().pendencias||[]).filter(x=>x.id!==a.dataset.pendDel); changed(); renderPendencias(); });
   document.getElementById("hTurnos").addEventListener("change",ev=>{ const i=ev.target.closest("[data-ht]"); if(!i) return;
     const tid=i.dataset.ht, ht=C().horarioTurno=C().horarioTurno||{}, p=ht[tid]||{}; p[i.dataset.hk]=i.value;
     if(p.entrada&&!p.intervalo){ const s=parseHM(p.entrada); if(s!=null) p.intervalo=fmtHM(s+240); }

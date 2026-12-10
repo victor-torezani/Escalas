@@ -32,7 +32,7 @@ function fichaHtml(e) {
     <ul>
       <li>Escala 5x2: ${C().restsPerWeek} folgas por semana, nos dias definidos na escala mensal.</li>
       <li>Folga em pelo menos 1 domingo a cada ${N} semanas, conforme a escala mensal.</li>
-      ${c.noturno ? `<li>${hm(c.noturno)} por dia entre 22h e 5h (trabalho noturno).</li>` : ""}
+      ${c.noturno ? `<li>Trabalho noturno: ${hm(c.noturno)} de relógio entre 22h e 5h, que valem ${hm(c.noturnoFicto)} pela hora noturna reduzida de 52min30s (CLT, art. 73), com adicional noturno.</li>` : ""}
       ${fut.length ? `<li>Mudança já programada: ${fut.map(h => brFull(h.desde) + ", " + esc(horarioTxt(h))).join("; ")}.</li>` : ""}
     </ul>
     <p class="fdecl">Declaro que recebi esta ficha e estou ciente do meu horário de trabalho.</p>
@@ -46,20 +46,20 @@ function imprimirQuadro(tid) {
   const tm = state.teams.find(t => t.id === tid), un = unitOf(tm), co = compOf(tm);
   const L = teamEmployees(tid).filter(e => isRotated(e) || horarioAtual(e)).sort((a, b) => (horarioAtual(a)?.entrada || "99").localeCompare(horarioAtual(b)?.entrada || "99") || a.name.localeCompare(b.name));
   const linhas = L.map(e => { const r = horarioAtual(e), c = horarioCalc(r);
-    return `<tr><td>${esc(e.name)}</td><td>${esc(funcaoDe(e))}</td>${c ? `<td>${c.entrada}</td><td>${c.intIni} às ${c.intFim}</td><td>${c.saida}</td><td>${hm(c.jornada)}</td><td>${brFull(c.desde)}</td>` : '<td colspan="5">sem horário cadastrado</td>'}</tr>`; }).join("");
+    return `<tr><td>${esc(e.name)}</td><td>${esc(funcaoDe(e))}</td>${c ? `<td>${c.entrada}</td><td>${c.intIni} às ${c.intFim}</td><td>${c.saida}</td><td>${hm(c.jornada)}</td><td>${brFull(c.desde)}</td><td>${c.ciencia ? brFull(c.ciencia) : "pendente"}</td>` : '<td colspan="6">sem horário cadastrado</td>'}</tr>`; }).join("");
   imprimirDoc(`<section class="quadro"><h1>Quadro de horários de trabalho</h1>
     <p><b>${esc(co?.name || C().companyName || "")}</b> · ${esc(un?.name || "")} · Turno ${esc(tm?.name || "")} · emitido em ${brFull(todayIso())}</p>
-    <table class="fhor"><tr><th>Funcionário(a)</th><th>Função</th><th>Entrada</th><th>Intervalo</th><th>Saída</th><th>Jornada diária</th><th>Vale desde</th></tr>${linhas || '<tr><td colspan="7">Nenhum funcionário.</td></tr>'}</table>
+    <table class="fhor"><tr><th>Funcionário(a)</th><th>Função</th><th>Entrada</th><th>Intervalo</th><th>Saída</th><th>Jornada diária</th><th>Vale desde</th><th>Ficha assinada</th></tr>${linhas || '<tr><td colspan="8">Nenhum funcionário.</td></tr>'}</table>
     <p class="small">Intervalo de 1 hora para refeição e descanso. Folgas e domingos conforme a escala mensal.</p></section>`);
 }
 
 function exportarHorariosCsv() {
   const cel = v => { let s = String(v ?? ""); if (/^[=+\-@\t\r]/.test(s)) s = "'" + s; return /[;"\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s; }; // evita fórmulas no Excel
-  const cab = ["Empresa", "Unidade", "Turno", "Funcionário", "Função", "Contrato", "Entrada", "Início do intervalo", "Fim do intervalo", "Saída", "Jornada diária", "Jornada semanal", "Horas noturnas por dia", "Vale a partir de"];
+  const cab = ["Empresa", "Unidade", "Turno", "Funcionário", "Função", "Contrato", "Entrada", "Início do intervalo", "Fim do intervalo", "Saída", "Jornada diária", "Jornada semanal", "Horas noturnas por dia (relógio)", "Horas noturnas por dia (hora reduzida)", "Vale a partir de", "Ficha assinada em"];
   const rows = [cab];
   for (const e of state.employees.filter(x => x.active !== false).sort((a, b) => teamLabel(state.teams.find(t => t.id === a.teamId)).localeCompare(teamLabel(state.teams.find(t => t.id === b.teamId))) || a.name.localeCompare(b.name))) {
     const { tm, un, co } = empresaDe(e); const c = horarioCalc(horarioAtual(e));
-    rows.push([co?.name, un?.name, tm?.name, e.name, funcaoDe(e), TYPES[e.type || "CLT"] || e.type, c?.entrada, c?.intIni, c?.intFim, c?.saida, c ? hm(c.jornada) : "", c ? hm(c.semanal) : "", c ? hm(c.noturno) : "", c ? brFull(c.desde) : "sem horário"]);
+    rows.push([co?.name, un?.name, tm?.name, e.name, funcaoDe(e), TYPES[e.type || "CLT"] || e.type, c?.entrada, c?.intIni, c?.intFim, c?.saida, c ? hm(c.jornada) : "", c ? hm(c.semanal) : "", c ? hm(c.noturno) : "", c ? hm(c.noturnoFicto) : "", c ? brFull(c.desde) : "sem horário", c?.ciencia ? brFull(c.ciencia) : ""]);
   }
   const txt = "﻿" + rows.map(r => r.map(cel).join(";")).join("\r\n");
   const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([txt], { type: "text/csv;charset=utf-8" }));

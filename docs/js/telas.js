@@ -269,7 +269,7 @@ function renderCad(){
   // funcionários
   const row=e=>{ const bs=bankSaldo(e); return `<tr><td>${empLabel(e)}</td><td>${e.sex==="F"?"F":e.sex==="M"?"M":'<span class="badge b-warn">?</span>'}</td><td>${esc(TYPES[e.type||"CLT"]||e.type)}</td>
     <td>${(e.positions||[]).map((p,i)=>{const P=posById(p);return P?`<span class="chip" style="background:${P.color}22;color:${P.color}">${esc(P.name)}${i===0?" ★":""}</span>`:"";}).join("")}</td>
-    <td class="small">${(()=>{ const r=horarioAtual(e); if(!r) return isRotated(e)?'<span class="badge b-warn">sem horário</span>':'<span class="muted">—</span>'; const c=horarioCalc(r); return `${c.entrada}–${c.saida}<br><span class="muted">int. ${c.intIni}–${c.intFim}</span>`; })()}</td>
+    <td class="small">${(()=>{ const r=horarioAtual(e); if(!r) return isRotated(e)?'<span class="badge b-warn">sem horário</span>':'<span class="muted">—</span>'; const c=horarioCalc(r); return `${c.entrada}–${c.saida}<br><span class="muted">int. ${c.intIni}–${c.intFim}</span>`+(fichaPendente(e)?'<br><span class="badge b-warn">ficha pendente</span>':""); })()}</td>
     <td class="small">${bs.hours||bs.days||(e.bank||[]).length?hmSigned(bs.hours)+" · "+(bs.days>0?"+":"")+bs.days+" d":'<span class="muted">—</span>'}</td>
     <td class="small muted" style="max-width:260px">${esc(e.notes||"")}</td><td><button class="secondary sm" data-edit-emp="${e.id}">Editar</button></td></tr>`; };
   const head='<thead><tr><th>Nome</th><th>Sexo</th><th>Tipo</th><th>Posições (★ principal)</th><th>Horário</th><th>Banco</th><th>Obs.</th><th></th></tr></thead>';
@@ -373,6 +373,7 @@ function editEmployee(id){
     <label class="f">Entrada<input type="time" id="hEnt"></label>
     <label class="f">Início do intervalo<input type="time" id="hInt"></label>
     <label class="f">Vale a partir de<input type="date" id="hDesde"></label>
+    <label class="f">Ficha assinada pelo funcionário em<input type="date" id="hCiencia"></label>
    </div>
    <div id="hResumo" class="small" style="margin-top:4px"></div>
    <div id="hHist" class="small" style="margin-top:4px"></div>
@@ -391,25 +392,30 @@ function editEmployee(id){
   e.horarios=limpaHorarios(e.horarios);
   { const cur=horarioAtual(e), hoje=todayIso();
     $("#hEnt").value=cur?.entrada||""; $("#hInt").value=cur?.intervalo||"";
-    $("#hDesde").value=cur?.desde||(hoje>C().ruleStart?hoje:C().ruleStart); }
-  const novoHorario=()=>({desde:$("#hDesde").value,entrada:$("#hEnt").value,intervalo:$("#hInt").value,jornada:jornadaPadrao()});
+    $("#hDesde").value=cur?.desde||(hoje>C().ruleStart?hoje:C().ruleStart); $("#hCiencia").value=cur?.ciencia||""; }
+  const novoHorario=()=>{ const r={desde:$("#hDesde").value,entrada:$("#hEnt").value,intervalo:$("#hInt").value,jornada:jornadaPadrao()}; if($("#hCiencia").value) r.ciencia=$("#hCiencia").value; return r; };
+  let avisoCiencia=false;
+  const mudouHorario=()=>{ const vig=horarioEm(e,$("#hDesde").value||"9999-12-31"); if($("#hCiencia").value&&vig&&(vig.entrada!==$("#hEnt").value||vig.intervalo!==$("#hInt").value)){ $("#hCiencia").value=""; avisoCiencia=true; } };
   const drawHor=()=>{ const r=novoHorario();
     if(!r.entrada){ $("#hResumo").innerHTML='<span class="muted">Informe a entrada.</span>'; }
     else if(!r.intervalo){ $("#hResumo").innerHTML='<span class="muted">Informe o início do intervalo.</span>'; }
     else { const c=horarioCalc(r);
-      $("#hResumo").innerHTML=`<b>Saída: ${c.saida}</b> · intervalo ${c.intIni}–${c.intFim} · ${hm(c.jornada)} por dia, ${hm(c.semanal)} por semana (5 dias)`+(c.noturno?` · <span class="badge b-info">${hm(c.noturno)} entre 22h e 5h: adicional noturno</span>`:"")+
-        (c.intervaloOk?"":'<br><span class="badge b-warn">O intervalo deve começar ao menos 1h depois da entrada e terminar ao menos 1h antes da saída.</span>'); }
+      $("#hResumo").innerHTML=`<b>Saída: ${c.saida}</b> · intervalo ${c.intIni}–${c.intFim} · ${hm(c.jornada)} por dia, ${hm(c.semanal)} por semana (5 dias)`+
+        (c.noturno?`<br><span class="badge b-info">${hm(c.noturno)} de relógio entre 22h e 5h = ${hm(c.noturnoFicto)} pela hora noturna reduzida (52min30s): sai ${hm(c.reducao)} mais cedo; adicional noturno sobre essas horas</span>`:"")+
+        (c.intervaloOk?"":'<br><span class="badge b-warn">O intervalo deve começar ao menos 1h depois da entrada e terminar ao menos 1h antes da saída.</span>')+
+        (avisoCiencia?'<br><span class="badge b-warn">O horário mudou: imprima a ficha nova e colha a assinatura do funcionário.</span>':""); }
     const hs=[...e.horarios].reverse();
-    $("#hHist").innerHTML=hs.length?'<b>Histórico</b> <span class="muted">(para corrigir um erro de digitação, mantenha a mesma data de vigência)</span><table class="list"><thead><tr><th>Vale a partir de</th><th>Horário</th><th>Jornada</th><th></th></tr></thead><tbody>'+
-      hs.map(h=>`<tr><td>${brFull(h.desde)}</td><td>${esc(horarioTxt(h))}</td><td>${hm(h.jornada)}</td><td><a href="#" data-hdel="${esc(h.desde)}" title="Remover este horário">✕</a></td></tr>`).join("")+'</tbody></table>':'<span class="muted">Nenhum horário cadastrado ainda.</span>'; };
-  $("#hEnt").addEventListener("input",()=>{ const s=parseHM($("#hEnt").value); if(s!=null&&!$("#hInt").value) $("#hInt").value=fmtHM(s+240); drawHor(); });
-  $("#hInt").addEventListener("input",drawHor); $("#hDesde").addEventListener("change",drawHor);
+    $("#hHist").innerHTML=hs.length?'<b>Histórico</b> <span class="muted">(para corrigir um erro de digitação, mantenha a mesma data de vigência)</span><table class="list"><thead><tr><th>Vale a partir de</th><th>Horário</th><th>Jornada</th><th>Ficha</th><th></th></tr></thead><tbody>'+
+      hs.map(h=>`<tr><td>${brFull(h.desde)}</td><td>${esc(horarioTxt(h))}</td><td>${hm(h.jornada)}</td><td>${h.ciencia?"assinada em "+brFull(h.ciencia):'<span class="badge b-warn">ficha pendente</span>'}</td><td><a href="#" data-hdel="${esc(h.desde)}" title="Remover este horário">✕</a></td></tr>`).join("")+'</tbody></table>':'<span class="muted">Nenhum horário cadastrado ainda.</span>'; };
+  $("#hEnt").addEventListener("input",()=>{ const s=parseHM($("#hEnt").value); if(s!=null&&!$("#hInt").value) $("#hInt").value=fmtHM(s+240); mudouHorario(); drawHor(); });
+  $("#hInt").addEventListener("input",()=>{ mudouHorario(); drawHor(); }); $("#hDesde").addEventListener("change",drawHor); $("#hCiencia").addEventListener("change",()=>{ avisoCiencia=false; drawHor(); });
   $("#hHist").onclick=ev=>{ const a=ev.target.closest("[data-hdel]"); if(!a) return; ev.preventDefault(); e.horarios=e.horarios.filter(h=>h.desde!==a.dataset.hdel); drawHor(); };
   const aplicaHorario=()=>{ const r=novoHorario(); if(!r.entrada&&!r.intervalo) return true;
     if(!r.entrada||!r.intervalo||!r.desde){ uiAlert("Horário de trabalho: informe entrada, início do intervalo e a data a partir da qual vale."); return false; }
     if(!horarioCalc(r).intervaloOk){ uiAlert("Horário de trabalho: o intervalo deve começar ao menos 1h depois da entrada e terminar ao menos 1h antes da saída."); return false; }
     const vig=horarioEm(e,r.desde);
-    if(vig&&vig.entrada===r.entrada&&vig.intervalo===r.intervalo&&vig.jornada===r.jornada) return true; // nada mudou
+    if(vig&&vig.entrada===r.entrada&&vig.intervalo===r.intervalo&&vig.jornada===r.jornada){ // horário igual: só atualiza a data da assinatura
+      if((vig.ciencia||"")!==(r.ciencia||"")){ if(r.ciencia) vig.ciencia=r.ciencia; else delete vig.ciencia; } return true; }
     e.horarios=limpaHorarios(e.horarios.filter(h=>h.desde!==r.desde).concat([r])); return true; };
   if($("#mFicha")) $("#mFicha").onclick=()=>{ const tmp=clone(e); tmp.name=$("#mName").value.trim()||e.name; const r=novoHorario();
     if(r.entrada&&r.intervalo&&r.desde&&horarioCalc(r).intervaloOk) tmp.horarios=limpaHorarios(e.horarios.filter(h=>h.desde!==r.desde).concat([r]));

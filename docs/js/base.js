@@ -59,10 +59,11 @@ function clone(o){return JSON.parse(JSON.stringify(o));}
 // ---------- higiene dos dados (defesa contra conteúdo malicioso gravado no banco ou importado) ----------
 // identificadores só com letras, números, _ e -; cores só #RGB/#RRGGBB; textos sem < > " `
 const SAFE_HM=/^([01]\d|2[0-3]):[0-5]\d$/, SAFE_DATE=/^\d{4}-\d{2}-\d{2}$/;
-function limpaHorarios(h){ // [{desde,entrada,intervalo,jornada}] em ordem de vigência
+function limpaHorarios(h){ // [{desde,entrada,intervalo,jornada,ciencia?}] em ordem de vigência
   if(!Array.isArray(h)) return [];
   return h.filter(r=>r&&SAFE_DATE.test(r.desde)&&SAFE_HM.test(r.entrada)&&SAFE_HM.test(r.intervalo)&&Number.isInteger(r.jornada)&&r.jornada>=60&&r.jornada<=720)
-    .map(r=>({desde:r.desde,entrada:r.entrada,intervalo:r.intervalo,jornada:r.jornada})).sort((a,b)=>a.desde.localeCompare(b.desde)).slice(-60);
+    .map(r=>{ const o={desde:r.desde,entrada:r.entrada,intervalo:r.intervalo,jornada:r.jornada}; if(SAFE_DATE.test(r.ciencia||"")) o.ciencia=r.ciencia; return o; })
+    .sort((a,b)=>a.desde.localeCompare(b.desde)).slice(-60);
 }
 function sanitizeState(s){
   const map={}; let n=0;
@@ -176,19 +177,29 @@ function jornadaPadrao(){ return C().use8h24?504:480; }
 function fmtHM(min){ min=((Math.round(min)%1440)+1440)%1440; return String(Math.floor(min/60)).padStart(2,"0")+":"+String(min%60).padStart(2,"0"); }
 function horarioEm(e,d){ let r=null; for(const h of (e.horarios||[])) if(h.desde<=d) r=h; return r; } // vigente na data
 function horarioAtual(e){ const hs=e.horarios||[]; if(!hs.length) return null; return horarioEm(e,todayIso())||hs[0]; }
-function horarioCalc(r){ // entrada + jornada + 1h de intervalo
-  if(!r) return null; const s=parseHM(r.entrada), i=parseHM(r.intervalo); const fim=s+r.jornada+INTERVALO_MIN;
-  const rel=x=>((x-s)%1440+1440)%1440; const iRel=rel(i);
-  let not=0; for(let x=0; x<r.jornada+INTERVALO_MIN; x+=5){ if(x>=iRel&&x<iRel+INTERVALO_MIN) continue; const h=((s+x)%1440+1440)%1440; if(h>=1320||h<300) not+=5; }
-  return {entrada:r.entrada, intIni:r.intervalo, intFim:fmtHM(i+INTERVALO_MIN), saida:fmtHM(fim), jornada:r.jornada, semanal:r.jornada*5, noturno:not, desde:r.desde,
-    intervaloOk: iRel>=60 && iRel+INTERVALO_MIN<=r.jornada+INTERVALO_MIN-60, antesInt:iRel, depoisInt:r.jornada-iRel};
+// Saída = entrada + 1h de intervalo + tempo até completar a jornada. Entre 22h e 5h a hora vale 52min30s
+// (CLT art. 73 §1º): cada minuto noturno conta 8/7 de minuto, então o turno da noite termina mais cedo no relógio.
+// Prorrogação depois das 5h só é noturna se a jornada cobriu das 22h às 5h (até as 10h, limite prático).
+function horarioCalc(r){
+  if(!r) return null; const s=parseHM(r.entrada), i=parseHM(r.intervalo);
+  const iRel=((i-s)%1440+1440)%1440, alvo=r.jornada*7; let u=0, x=0, not=0;
+  let das22=false; // jornada que cobre 22h–5h inteira e passa das 5h: as horas seguintes também são noturnas (Súmula 60 do TST)
+  for(; u<alvo && x<1440; x++){ const h=(s+x)%1440; if(h===1320) das22=true; if(h>=600&&h<1320) das22=false;
+    if(x>=iRel&&x<iRel+INTERVALO_MIN) continue; if(h>=1320||h<300||(das22&&h<600)){ u+=8; not++; } else u+=7; }
+  const span=x, noturnoFicto=Math.round(not*8/7);
+  return {entrada:r.entrada, intIni:r.intervalo, intFim:fmtHM(i+INTERVALO_MIN), saida:fmtHM(s+span), jornada:r.jornada, semanal:r.jornada*5,
+    span, relogio:span-INTERVALO_MIN, noturno:not, noturnoFicto, reducao:r.jornada-(span-INTERVALO_MIN), desde:r.desde, ciencia:r.ciencia||"",
+    intervaloOk: iRel>=60 && iRel+INTERVALO_MIN<=span-60};
 }
+function fichaPendente(e){ // horário vigente ou futuro ainda sem a assinatura do funcionário
+  const hs=e.horarios||[]; if(!hs.length) return null; const atual=horarioEm(e,todayIso());
+  return hs.find(h=>(h===atual||h.desde>todayIso()||!atual)&&!h.ciencia)||null; }
 function horarioTxt(r){ const c=horarioCalc(r); return c?c.entrada+"–"+c.saida+" (intervalo "+c.intIni+"–"+c.intFim+")":""; }
 function dayShift(e,d){ // horário efetivo do dia (célula sobrepõe o horário cadastrado do funcionário)
   const en=entry(e,d)||{};
   if(en.in==null&&en.out==null){ const r=d>=C().ruleStart?horarioEm(e,d):null; // horário cadastrado vale para a escala 5x2
-    if(r){ const c=horarioCalc(r); const s=parseHM(c.entrada), span=r.jornada+INTERVALO_MIN, base=diff("2026-01-01",d)*1440;
-      return {start:base+s,end:base+s+span,span,brk:INTERVALO_MIN,work:r.jornada,label:c.entrada+"–"+c.saida}; } }
+    if(r){ const c=horarioCalc(r); const s=parseHM(c.entrada), span=c.span, base=diff("2026-01-01",d)*1440;
+      return {start:base+s,end:base+s+span,span,brk:INTERVALO_MIN,work:r.jornada,label:c.entrada+"–"+c.saida}; } } // work = jornada contada (com hora noturna reduzida)
   const st=en.in??e.shift?.start, et=en.out??e.shift?.end, b=en.b??e.shift?.breakMin??60;
   const s=parseHM(st),t=parseHM(et); if(s==null||t==null) return null;
   let span=t-s; if(span<=0) span+=1440; const base=diff("2026-01-01",d)*1440;

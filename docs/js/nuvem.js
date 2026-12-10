@@ -37,8 +37,22 @@ const okEmail = s => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(s);
 
 // campos aceitos no documento de cadastro (as regras do servidor exigem a mesma lista)
 const CAD_KEYS = ["app", "version", "config", "companies", "units", "teams", "positions", "employees", "calendar", "demandOverrides", "scheduleRev"];
+// Funcionários ficam no banco como mapa {id: dados}, e não como lista: assim cada funcionário é gravado
+// separadamente e duas pessoas editando funcionários diferentes ao mesmo tempo não apagam a mudança uma da outra.
+// "ordem" guarda a posição na lista; quem ainda não tem recebe o próximo número (nunca renumera os outros).
+function empParaMapa(lista) {
+  const L = Array.isArray(lista) ? lista : [];
+  let max = Math.max(-1, ...L.map(e => Number.isInteger(e.ordem) ? e.ordem : -1));
+  const m = {}; for (const e of L) { const o = clone(e); if (!Number.isInteger(o.ordem)) o.ordem = ++max; m[e.id] = o; }
+  return m;
+}
+function empParaLista(v) { // aceita o formato antigo (lista) e o novo (mapa)
+  if (Array.isArray(v)) return v;
+  return Object.values(v || {}).sort((a, b) => (a.ordem ?? 1e9) - (b.ordem ?? 1e9) || String(a.name).localeCompare(String(b.name)));
+}
 function splitState(s) {
   const cad = {}; for (const k of CAD_KEYS) if (s[k] !== undefined) cad[k] = clone(s[k]);
+  if (cad.employees) cad.employees = empParaMapa(cad.employees);
   cad.teamUnit = Object.fromEntries((s.teams || []).map(t => [t.id, t.unitId || ""]));
   const empTeam = Object.fromEntries((s.employees || []).map(e => [e.id, e.teamId]));
   const esc = {};
@@ -52,6 +66,7 @@ function splitState(s) {
 }
 function buildState() {
   const s = remoteCad ? clone(strip(remoteCad)) : {};
+  if (s.employees !== undefined) s.employees = empParaLista(s.employees);
   delete s.teamUnit; s.schedule = {};
   for (const d of remoteEsc.values()) for (const [day, m] of Object.entries(d.dias || {})) Object.assign((s.schedule[day] ||= {}), m);
   return window.defaults(s);
@@ -59,7 +74,9 @@ function buildState() {
 function baseline() { // o que está na tela passa a ser a referência do que já está no banco
   const { cad, esc } = splitState(window.getState());
   synced.clear(); syncedData.clear();
-  if (remoteCad) { synced.set("cadastro/principal", stable(cad)); syncedData.set("cadastro/principal", cad); }
+  if (remoteCad) { synced.set("cadastro/principal", stable(cad)); syncedData.set("cadastro/principal", cad);
+    // banco ainda no formato antigo (lista): a próxima gravação converte para o mapa
+    if (Array.isArray(remoteCad.employees)) { synced.delete("cadastro/principal"); syncedData.set("cadastro/principal", { ...cad, employees: clone(remoteCad.employees) }); } }
   for (const [id, d] of remoteEsc) { const k = "escala/" + id; const mine = esc[id] || { teamId: d.teamId, unitId: d.unitId, mes: d.mes, dias: {} }; synced.set(k, stable(mine)); syncedData.set(k, mine); }
 }
 
@@ -131,7 +148,12 @@ function gravar(k, d, prev) {
         if (stable(a[eid]) !== stable(m[eid])) pares.push(new FieldPath("dias", dia, eid), m[eid] === undefined ? deleteField() : m[eid]);
     }
   } else {
-    for (const f of new Set([...Object.keys(prev), ...Object.keys(d)])) if (stable(prev[f]) !== stable(d[f])) pares.push(f, d[f] === undefined ? deleteField() : d[f]);
+    for (const f of new Set([...Object.keys(prev), ...Object.keys(d)])) if (f !== "employees" && stable(prev[f]) !== stable(d[f])) pares.push(f, d[f] === undefined ? deleteField() : d[f]);
+    const A = prev.employees, B = d.employees;
+    if (A && B && !Array.isArray(A) && !Array.isArray(B)) { // funcionário a funcionário
+      for (const id of new Set([...Object.keys(A), ...Object.keys(B)]))
+        if (stable(A[id]) !== stable(B[id])) pares.push(new FieldPath("employees", id), B[id] === undefined ? deleteField() : B[id]);
+    } else if (stable(A) !== stable(B)) pares.push("employees", B === undefined ? deleteField() : B); // conversão do formato antigo
     for (const f of Object.keys(strip(remoteCad || {}))) if (!CAD_KEYS.includes(f) && f !== "teamUnit") pares.push(f, deleteField()); // limpa campos fora da lista
   }
   if (!pares.length) return Promise.resolve();
@@ -288,6 +310,8 @@ function afterStart() {
   document.body.classList.remove("locked"); $("loginBox").classList.add("hidden"); $("noAccess").classList.add("hidden");
   applyRole(); lastOk = new Date().toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" }); situacao(); renderAcessos();
   requestAnimationFrame(() => window.render()); // a escala foi desenhada com a tela ainda oculta (largura 0): redesenha já visível
+  // conversão única do formato antigo dos funcionários (lista → mapa), com cópia no histórico antes
+  if (remoteCad && Array.isArray(remoteCad.employees) && isEditor()) { window.__copiaExtra = true; window.cloudSave(); }
   if (!remoteCad && isAdmin()) window.uiAlert("O banco de dados ainda está vazio.\nUse \"Importar JSON\" com o arquivo exportado da escala para carregar os dados (uma vez só).");
 }
 $("logoutBtn").addEventListener("click", async () => {
@@ -400,7 +424,8 @@ async function restaurar(id) {
   try {
     const atual = h.alvo === "cadastro/principal" ? remoteCad : remoteEsc.get(h.alvo.slice(7));
     if (atual) await guardarVersao(h.alvo, strip(atual), true);
-    await setDoc(doc(db, h.alvo), { ...h.dados, atualizadoPor: EMAIL, atualizadoPorNome: meuNome(), atualizadoEm: serverTimestamp() });
+    const dados = clone(h.dados); if (h.alvo === "cadastro/principal" && Array.isArray(dados.employees)) dados.employees = empParaMapa(dados.employees); // cópia antiga, em lista
+    await setDoc(doc(db, h.alvo), { ...dados, atualizadoPor: EMAIL, atualizadoPorNome: meuNome(), atualizadoEm: serverTimestamp() });
     window.uiAlert("Versão restaurada."); carregarHistorico();
   } catch (err) { window.uiAlert("Não foi possível restaurar (" + (err.code || err.message) + ")."); }
 }

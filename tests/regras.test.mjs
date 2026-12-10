@@ -259,3 +259,17 @@ test("histórico: cópia do dia com código fixo só pode ser criada uma vez (a 
   await assertFails(setDoc(ref, versao("gerente.a@teste.com")));
   await assertFails(setDoc(doc(como("admin@teste.com"), "historico/escala_bl-dia__2026-12__dia_2026-12-10"), versao("admin@teste.com")));
 });
+
+// ---- funcionários gravados um a um (mapa) ----
+const empMapa = { f1: { id: "f1", name: "Fulano Teste", teamId: "a-dia", ordem: 0 }, f2: { id: "f2", name: "Beltrano Teste", teamId: "a-dia", ordem: 1 } };
+test("cadastro: aceita funcionários em mapa e grava um funcionário sem mexer nos outros", async () => {
+  await env.withSecurityRulesDisabled(async ctx => { await setDoc(doc(ctx.firestore(), "cadastro/principal"), { ...cadastro(), employees: empMapa }); });
+  const db = como("gerente.a@teste.com");
+  await assertSucceeds(updateDoc(doc(db, "cadastro/principal"), new FieldPath("employees", "f2"), { ...empMapa.f2, name: "Beltrano Novo" }, "atualizadoPor", "gerente.a@teste.com", "atualizadoEm", serverTimestamp()));
+  await assertSucceeds(updateDoc(doc(como("admin@teste.com"), "cadastro/principal"), new FieldPath("employees", "f1"), { ...empMapa.f1, name: "Fulano Novo" }, "atualizadoPor", "admin@teste.com", "atualizadoEm", serverTimestamp()));
+  let dados; await env.withSecurityRulesDisabled(async ctx => { dados = (await getDoc(doc(ctx.firestore(), "cadastro/principal"))).data(); });
+  if (dados.employees.f1.name !== "Fulano Novo" || dados.employees.f2.name !== "Beltrano Novo") throw new Error("uma alteração foi perdida");
+  await assertFails(updateDoc(doc(como("consulta@teste.com"), "cadastro/principal"), new FieldPath("employees", "f1"), { id: "f1" }, "atualizadoPor", "consulta@teste.com", "atualizadoEm", serverTimestamp()));
+  await assertFails(updateDoc(doc(db, "cadastro/principal"), "employees", "texto", "atualizadoPor", "gerente.a@teste.com", "atualizadoEm", serverTimestamp()));
+  await assertFails(setDoc(doc(db, "cadastro/principal"), { ...cadastro(), employees: Object.fromEntries(Array.from({ length: 1001 }, (_, i) => ["f" + i, { id: "f" + i }])) }));
+});

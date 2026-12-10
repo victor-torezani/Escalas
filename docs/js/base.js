@@ -1,6 +1,6 @@
 // Escala de Trabalho — constantes, datas, estado e consultas
 "use strict";
-const SAFE_ID=/^[A-Za-z0-9_-]{1,80}$/, SAFE_COLOR=/^#[0-9a-fA-F]{3,8}$/;
+const SAFE_ID=/^(?!__)[A-Za-z0-9_-]{1,80}$/ /* não começa com "__": reservado no Firebase e evita "__proto__" */, SAFE_COLOR=/^#[0-9a-fA-F]{3,8}$/;
 const limpaTxt=v=>typeof v==="string"?v.replace(/[<>"`]/g,""):v;
 // Declarados no topo: são usados na carga inicial dos dados (antes do resto do arquivo).
 const SAFE_HM=/^([01]\d|2[0-3]):[0-5]\d$/, SAFE_DATE=/^\d{4}-\d{2}-\d{2}$/;

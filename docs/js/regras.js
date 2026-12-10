@@ -79,7 +79,9 @@ function computeIssues(tid){
     // 4b) dias seguidos em turnos diferentes (puxado para outro turno)
     for(let i=1;i<days.length;i++){ const a=days[i-1],b=days[i]; if(S(a)==="T"&&S(b)==="T"&&whereWorks(e,a)!==whereWorks(e,b)&&b>=start){
       const ta=state.teams.find(x=>x.id===whereWorks(e,a)), tb=state.teams.find(x=>x.id===whereWorks(e,b));
-      add("aviso",e,"troca","Trabalha em "+teamLabel(ta)+" em "+br(a)+" e em "+teamLabel(tb)+" em "+br(b)+": confira as 11h entre jornadas.",[b]); } }
+      // Noite num dia e outro turno no dia seguinte: risco real de menos de 11h entre jornadas (vale com ou sem horário cadastrado)
+      if(ehNoite(ta)&&!ehNoite(tb)) add("aviso",e,"troca","Noite em "+br(a)+" ("+teamLabel(ta)+") e "+teamLabel(tb)+" em "+br(b)+": risco de menos de 11h entre jornadas. Confira a saída da noite e a entrada do dia seguinte.",[a,b]);
+      else add("info",e,"troca","Trabalha em "+teamLabel(ta)+" em "+br(a)+" e em "+teamLabel(tb)+" em "+br(b)+": confira as 11h entre jornadas.",[b]); } }
     // 5) posição fora do cadastro, feriado trabalhado, dias vazios
     const blanks=[];
     for(const d of days){ const s=S(d), en=entry(e,d);

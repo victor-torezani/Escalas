@@ -191,13 +191,15 @@ function horarioCalc(r){
     span, relogio:span-INTERVALO_MIN, noturno:not, noturnoFicto, reducao:r.jornada-(span-INTERVALO_MIN), desde:r.desde, ciencia:r.ciencia||"",
     intervaloOk: iRel>=60 && iRel+INTERVALO_MIN<=span-60};
 }
+function ehNoite(t){ return /noite|noturno/i.test(t?.name||""); } // turno da noite (pelo nome do turno)
 function fichaPendente(e){ // horário vigente ou futuro ainda sem a assinatura do funcionário
   const hs=e.horarios||[]; if(!hs.length) return null; const atual=horarioEm(e,todayIso());
   return hs.find(h=>(h===atual||h.desde>todayIso()||!atual)&&!h.ciencia)||null; }
 function horarioTxt(r){ const c=horarioCalc(r); return c?c.entrada+"–"+c.saida+" (intervalo "+c.intIni+"–"+c.intFim+")":""; }
 function dayShift(e,d){ // horário efetivo do dia (célula sobrepõe o horário cadastrado do funcionário)
   const en=entry(e,d)||{};
-  if(en.in==null&&en.out==null){ const r=d>=C().ruleStart?horarioEm(e,d):null; // horário cadastrado vale para a escala 5x2
+  if(en.in==null&&en.out==null){ // horário cadastrado vale para a escala 5x2 e só no próprio turno (puxado para outro turno: horário desconhecido)
+    const r=d>=C().ruleStart&&whereWorks(e,d)===e.teamId?horarioEm(e,d):null;
     if(r){ const c=horarioCalc(r); const s=parseHM(c.entrada), span=c.span, base=diff("2026-01-01",d)*1440;
       return {start:base+s,end:base+s+span,span,brk:INTERVALO_MIN,work:r.jornada,label:c.entrada+"–"+c.saida}; } } // work = jornada contada (com hora noturna reduzida)
   const st=en.in??e.shift?.start, et=en.out??e.shift?.end, b=en.b??e.shift?.breakMin??60;

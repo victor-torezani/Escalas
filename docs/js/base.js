@@ -4,13 +4,6 @@ const SAFE_ID=/^[A-Za-z0-9_-]{1,80}$/, SAFE_COLOR=/^#[0-9a-fA-F]{3,8}$/;
 const limpaTxt=v=>typeof v==="string"?v.replace(/[<>"`]/g,""):v;
 // Declarados no topo: são usados na carga inicial dos dados (antes do resto do arquivo).
 const SAFE_HM=/^([01]\d|2[0-3]):[0-5]\d$/, SAFE_DATE=/^\d{4}-\d{2}-\d{2}$/;
-const PEND_INICIAIS=[
-  "Extrato do banco de horas por funcionário (lançamentos, FC na escala e saldo), para imprimir e colher a assinatura.",
-  "Integração com o ponto físico dos funcionários (e depois com a folha de pagamento).",
-  "Conferir com o advogado e a convenção do SINTHORESP: adicional noturno, intervalo, acordo de banco de horas e mudança de horário.",
-  "Gravar cada funcionário separadamente no banco, para uma edição simultânea não sobrescrever a outra.",
-  "Avaliar o backup automático do Firebase (plano Blaze, pago).",
-  "Justificar alertas e imprimir o relatório de alertas do mês."];
 if(window.top!==window.self){ document.documentElement.style.display="none"; } // não abre dentro de outro site (clickjacking)
 const NUVEM_ON=!!window.FIREBASE_CONFIG; // site publicado: dados no Firebase, nada da escala fica guardado no navegador
 const SEED = null; // os dados ficam fora do código (importação ou banco)
@@ -77,7 +70,7 @@ function limpaHorarioTurno(h){ // {turno: {entrada, intervalo}} — horário pad
   const o={}; if(h&&typeof h==="object") for(const [k,v] of Object.entries(h)) if(SAFE_ID.test(k)&&v&&SAFE_HM.test(v.entrada)&&SAFE_HM.test(v.intervalo)) o[k]={entrada:v.entrada,intervalo:v.intervalo};
   return o; }
 function limpaPendencias(p){ // [{id, texto, criado, feito?}]
-  if(!Array.isArray(p)) return PEND_INICIAIS.map((t,i)=>({id:"p"+(i+1),texto:t,criado:"2026-12-10"}));
+  if(!Array.isArray(p)) return []; // a lista fica só no banco (não no código público)
   return p.filter(x=>x&&SAFE_ID.test(x.id||"")&&typeof x.texto==="string"&&x.texto.trim()&&SAFE_DATE.test(x.criado||""))
     .map(x=>{ const o={id:x.id,texto:limpaTxt(x.texto).slice(0,300),criado:x.criado}; if(SAFE_DATE.test(x.feito||"")) o.feito=x.feito; return o; }).slice(0,200); }
 function sanitizeState(s){

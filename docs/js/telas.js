@@ -196,7 +196,7 @@ function renderResumo(){
     h+=`<td>${last?brFull(last):'<span class="muted">—</span>'}</td>`;
     let run=0,mx=0; for(let d=addDays(weeks[0],-14); d<=end; d=addDays(d,1)){ if(stat(e,d)==="T"){run++;mx=Math.max(mx,run);} else run=0; }
     h+=`<td><span class="badge ${mx>C().maxConsecutive?"b-err":"b-ok"}">${mx}</span></td>`;
-    { const bs=bankSaldo(e); h+=`<td class="small">${bs.hours||bs.days||(e.bank||[]).length?`${hmSigned(bs.hours)} · ${bs.days>0?"+":""}${bs.days} dia(s)`:'<span class="muted">—</span>'}</td>`; }
+    h+=`<td class="small">${bankTxt(e)}</td>`;
     const mine=iss.filter(i=>i.emp===e.id&&inPeriod(i)&&i.sev!=="info"); const ne=mine.filter(i=>i.sev==="erro").length;
     h+=`<td><a href="#" data-alert-emp="${e.id}"><span class="badge ${ne?"b-err":mine.length?"b-warn":"b-ok"}">${ne} erro(s) · ${mine.length-ne} aviso(s)</span></a></td></tr>`;
   }
@@ -270,7 +270,7 @@ function renderCad(){
   const row=e=>{ const bs=bankSaldo(e); return `<tr><td>${empLabel(e)}</td><td>${e.sex==="F"?"F":e.sex==="M"?"M":'<span class="badge b-warn">?</span>'}</td><td>${esc(TYPES[e.type||"CLT"]||e.type)}</td>
     <td>${(e.positions||[]).map((p,i)=>{const P=posById(p);return P?`<span class="chip" style="background:${P.color}22;color:${P.color}">${esc(P.name)}${i===0?" ★":""}</span>`:"";}).join("")}</td>
     <td class="small">${(()=>{ const r=horarioAtual(e); if(!r) return isRotated(e)?'<span class="badge b-warn">sem horário</span>':'<span class="muted">—</span>'; const c=horarioCalc(r); return `${c.entrada}–${c.saida}<br><span class="muted">int. ${c.intIni}–${c.intFim}</span>`+(fichaPendente(e)?'<br><span class="badge b-warn">ficha pendente</span>':""); })()}</td>
-    <td class="small">${bs.hours||bs.days||(e.bank||[]).length?hmSigned(bs.hours)+" · "+(bs.days>0?"+":"")+bs.days+" d":'<span class="muted">—</span>'}</td>
+    <td class="small">${bankTxt(e)}</td>
     <td class="small muted" style="max-width:260px">${esc(e.notes||"")}</td><td><button class="secondary sm" data-edit-emp="${e.id}">Editar</button></td></tr>`; };
   const head='<thead><tr><th>Nome</th><th>Sexo</th><th>Tipo</th><th>Posições (★ principal)</th><th>Horário</th><th>Banco</th><th>Obs.</th><th></th></tr></thead>';
   const act=teamEmployees(tid,true).filter(e=>e.active!==false), off=teamEmployees(tid,true).filter(e=>e.active===false);
@@ -394,7 +394,7 @@ function editEmployee(id){
   const $=s=>host.querySelector(s);
   const drawBank=()=>{ const tmp=Object.assign({},e); const bs=bankSaldo(tmp);
     $("#bList").innerHTML=(e.bank.length?'<table class="list"><thead><tr><th>Data</th><th>Tipo</th><th>Qtd.</th><th>Motivo</th><th></th></tr></thead><tbody>'+[...e.bank].sort((a,b)=>(a.date||"").localeCompare(b.date||"")).map(b=>`<tr><td>${brFull(b.date)||"—"}</td><td>${b.kind==="h"?"Horas":"Dias"}</td><td>${b.kind==="h"?hmSigned(b.qty):(b.qty>0?"+":"")+b.qty}</td><td>${esc(b.reason||"")}</td><td><a href="#" data-bdel="${b.id}">✕</a></td></tr>`).join("")+'</tbody></table>':'<span class="muted small">Nenhum lançamento.</span>')+
-      `<div class="row small" style="margin-top:6px"><b>Saldo:</b> horas ${hmSigned(bs.hours)} · dias ${bs.days>0?"+":""}${bs.days} <span class="muted">(${bs.daysGross} lançados − ${bs.fcUsed} FC na escala)</span></div>`; };
+      `<div class="row small" style="margin-top:6px"><b>Saldo:</b> horas ${hmSigned(bs.hours)} · dias ${bs.days>0?"+":""}${bs.days} <span class="muted">(${bs.daysGross} lançados − ${bs.fcUsed} FC na escala${bs.fcUsed?": "+bs.fcDias.map(br).join(", "):""})</span></div>`; };
   // horário de trabalho
   e.horarios=limpaHorarios(e.horarios);
   { const cur=horarioAtual(e), hoje=todayIso();

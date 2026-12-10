@@ -217,8 +217,16 @@ function nightMin(sh){ // minutos entre 22h e 5h
 }
 function bankSaldo(e){
   let h=0,dd=0; for(const b of (e.bank||[])){ if(b.kind==="h") h+=+b.qty||0; else dd+=+b.qty||0; }
-  let fc=0; for(const d in state.schedule){ if(state.schedule[d][e.id]?.s==="FC") fc++; }
-  return {hours:h,days:dd-fc,daysGross:dd,fcUsed:fc};
+  const fcDias=Object.keys(state.schedule).filter(d=>state.schedule[d][e.id]?.s==="FC").sort(), fc=fcDias.length;
+  return {hours:h,days:dd-fc,daysGross:dd,fcUsed:fc,fcDias,temHoras:(e.bank||[]).some(b=>b.kind==="h")};
+}
+// Saldo do banco em texto curto: só mostra o que existe. As folgas "FC" marcadas na escala descontam dias.
+function bankTxt(e){
+  const bs=bankSaldo(e); if(!(e.bank||[]).length&&!bs.fcUsed) return '<span class="muted">—</span>';
+  const p=[]; if(bs.temHoras) p.push(hmSigned(bs.hours));
+  if(bs.daysGross||bs.fcUsed) p.push((bs.days>0?"+":bs.days<0?"−":"")+Math.abs(bs.days)+(Math.abs(bs.days)===1?" dia":" dias"));
+  const tip=(bs.daysGross?"Dias lançados: "+(bs.daysGross>0?"+":"")+bs.daysGross+". ":"")+(bs.fcUsed?"Folgas compensatórias (FC) marcadas na escala, cada uma desconta 1 dia: "+bs.fcDias.map(brFull).join(", "):"");
+  return `<span title="${esc(tip)}">${p.join(" · ")}</span>`+(bs.fcUsed?`<br><span class="muted">${bs.fcUsed} FC na escala</span>`:"");
 }
 function hmSigned(min){return (min<0?"−":"+")+hm(Math.abs(min));}
 function weeklyLimitFor(e,ws){ return e.type==="Parcial"?Math.round((+e.partialHours||30)*60):weeklyLimit(ws); }

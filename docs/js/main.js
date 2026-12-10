@@ -35,6 +35,7 @@ async function importText(txt){
   let o; try{o=JSON.parse(txt);}catch(e){uiAlert("JSON inválido: "+e.message);return;}
   if(!o||o.app!=="escala-5x2"){ if(!(await uiConfirm("Este arquivo não parece ser da Escala de Trabalho. Importar mesmo assim?"))) return; }
   if(!(await uiConfirm("Substituir todos os dados atuais pelos do arquivo? Exporte antes se quiser guardar uma cópia."))) return;
+  window.__copiaExtra=true; // guarda uma cópia de tudo antes de substituir
   state=defaults(o); ui.team=state.teams[0].id; changed(); populateTeams();
 }
 
@@ -104,7 +105,7 @@ function init(){
   document.getElementById("lockModeBtn").onclick=()=>{ ui.lockMode=!ui.lockMode; document.body.classList.toggle("lockmode",ui.lockMode);
     const b=document.getElementById("lockModeBtn"); b.textContent="🔒 Travar células: "+(ui.lockMode?"SIM":"não"); b.className=ui.lockMode?"sm":"secondary sm"; };
   document.getElementById("reviewBar").onclick=e=>{ const b=e.target.closest("[data-rv]"); if(!b) return; const a=b.dataset.rv;
-    if(a==="apply") applyReview(); else if(a==="discard") discardReview(); else if(a==="toggle") toggleBefore(); else if(a==="list"){ document.querySelector('.tab[data-tab="gerar"]').click(); } };
+    if(a==="apply"){ window.__copiaExtra=true; applyReview(); } else if(a==="discard") discardReview(); else if(a==="toggle") toggleBefore(); else if(a==="list"){ document.querySelector('.tab[data-tab="gerar"]').click(); } };
   document.getElementById("pop").onclick=e=>{const b=e.target.closest("button[data-s]");if(b)setCell(b.dataset.s);};
   document.addEventListener("keydown",e=>{
     if(!popCtx){return;} if((e.target.tagName==="SELECT"||e.target.tagName==="INPUT")&&e.key!=="Escape"){ if(e.key==="Enter"&&e.target.tagName==="INPUT"){e.preventDefault();setCell("T");} return; }

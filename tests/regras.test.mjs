@@ -252,3 +252,10 @@ test("registro de acesso: só o administrador lê; ninguém altera nem apaga", a
   await assertFails(setDoc(doc(como("admin@teste.com"), "registros/" + id), reg("admin@teste.com")));
   await assertFails(deleteDoc(doc(como("admin@teste.com"), "registros/" + id)));
 });
+
+test("histórico: cópia do dia com código fixo só pode ser criada uma vez (a segunda tentativa é recusada)", async () => {
+  const db = como("gerente.a@teste.com"), ref = doc(db, "historico/escala_bl-dia__2026-12__dia_2026-12-10");
+  await assertSucceeds(setDoc(ref, versao("gerente.a@teste.com")));
+  await assertFails(setDoc(ref, versao("gerente.a@teste.com")));
+  await assertFails(setDoc(doc(como("admin@teste.com"), "historico/escala_bl-dia__2026-12__dia_2026-12-10"), versao("admin@teste.com")));
+});

@@ -138,14 +138,18 @@ function gravar(k, d, prev) {
   if (pares.length > 600) return setDoc(ref, { ...d, atualizadoPor: EMAIL, atualizadoPorNome: meuNome(), atualizadoEm: serverTimestamp() }); // mudança muito grande: regrava o documento
   return updateDoc(ref, ...pares, ...carimbo);
 }
-// Histórico de versões: antes de alterar um documento, guarda a versão anterior (no máximo uma cópia a cada 30 min por documento).
-// As regras do servidor só permitem criar cópias; ninguém altera nem apaga.
-const ultimaCopia = new Map();
+// Histórico de versões: uma cópia por documento por dia, com a versão de antes da primeira alteração do dia.
+// O código da cópia leva a data: se outra pessoa (ou outra aba) já guardou a de hoje, o servidor recusa a segunda
+// (as regras só permitem criar; ninguém altera nem apaga). Antes de importar JSON, aplicar proposta ou restaurar,
+// guarda uma cópia extra, porque essas ações mudam muita coisa de uma vez.
+const copiasDoDia = new Set();
+const hojeSP = () => new Date().toLocaleDateString("sv-SE", { timeZone: "America/Sao_Paulo" }); // AAAA-MM-DD
 function guardarVersao(k, dados, forcar) {
-  const agora = Date.now(); if (!forcar && agora - (ultimaCopia.get(k) || 0) < 30 * 60 * 1000) return Promise.resolve();
-  ultimaCopia.set(k, agora);
-  return addDoc(collection(db, "historico"), { alvo: k, dados: clone(dados), por: EMAIL, porNome: meuNome(), em: serverTimestamp() })
-    .catch(e => console.warn("histórico não gravado", e));
+  const reg = { alvo: k, dados: clone(dados), por: EMAIL, porNome: meuNome(), em: serverTimestamp() };
+  if (forcar) return addDoc(collection(db, "historico"), reg).catch(e => console.warn("histórico não gravado", e));
+  const dia = hojeSP(), chave = k + "|" + dia; if (copiasDoDia.has(chave)) return Promise.resolve();
+  copiasDoDia.add(chave);
+  return setDoc(doc(db, "historico", k.replace("/", "_") + "__dia_" + dia), reg).catch(() => {}); // já existe a de hoje: tudo certo
 }
 window.cloudSave = function () {
   if (!started) return;
@@ -153,14 +157,14 @@ window.cloudSave = function () {
   const want = new Map([["cadastro/principal", cad]]);
   for (const [id, o] of Object.entries(esc)) want.set("escala/" + id, o);
   for (const [k, d] of syncedData) if (k.startsWith("escala/") && !want.has(k)) want.set(k, { teamId: d.teamId, unitId: d.unitId, mes: d.mes, dias: {} });
-  const denied = [], jobs = [];
+  const denied = [], jobs = [], copiaExtra = !!window.__copiaExtra; window.__copiaExtra = false;
   for (const [k, d] of want) {
     const js = stable(d); if (js === synced.get(k)) continue;
     if (k === "cadastro/principal" && !remoteCad && !isEditor()) continue;
     if (!podeGravar(k)) { denied.push(k); continue; }
     const prev = syncedData.get(k), existe = k === "cadastro/principal" ? !!remoteCad : remoteEsc.has(k.slice(7));
     synced.set(k, js); syncedData.set(k, d);
-    if (prev && existe) guardarVersao(k, prev); // cópia da versão anterior, para restaurar se preciso
+    if (prev && existe) guardarVersao(k, prev, copiaExtra); // cópia da versão anterior, para restaurar se preciso
     jobs.push(gravar(k, d, existe ? prev : null).catch(err => { synced.delete(k); throw Object.assign(err, { key: k }); }));
   }
   if (denied.length) {

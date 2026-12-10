@@ -58,6 +58,12 @@ function setState(s){ state=s; }
 function clone(o){return JSON.parse(JSON.stringify(o));}
 // ---------- higiene dos dados (defesa contra conteúdo malicioso gravado no banco ou importado) ----------
 // identificadores só com letras, números, _ e -; cores só #RGB/#RRGGBB; textos sem < > " `
+const SAFE_HM=/^([01]\d|2[0-3]):[0-5]\d$/, SAFE_DATE=/^\d{4}-\d{2}-\d{2}$/;
+function limpaHorarios(h){ // [{desde,entrada,intervalo,jornada}] em ordem de vigência
+  if(!Array.isArray(h)) return [];
+  return h.filter(r=>r&&SAFE_DATE.test(r.desde)&&SAFE_HM.test(r.entrada)&&SAFE_HM.test(r.intervalo)&&Number.isInteger(r.jornada)&&r.jornada>=60&&r.jornada<=720)
+    .map(r=>({desde:r.desde,entrada:r.entrada,intervalo:r.intervalo,jornada:r.jornada})).sort((a,b)=>a.desde.localeCompare(b.desde)).slice(-60);
+}
 function sanitizeState(s){
   const map={}; let n=0;
   for(const k of ["companies","units","teams","positions","employees"]) for(const x of (s[k]||[])){
@@ -65,6 +71,7 @@ function sanitizeState(s){
     if(typeof x.id!=="string"||!SAFE_ID.test(x.id)){ const novo=k.slice(0,3)+"_"+Date.now().toString(36)+"_"+(n++); map[x.id]=novo; }
     for(const f of ["name","short","notes"]) if(f in x) x[f]=limpaTxt(x[f]);
     if(k==="positions"&&!SAFE_COLOR.test(x.color||"")) x.color="#64748b";
+    if(k==="employees") x.horarios=limpaHorarios(x.horarios);
   }
   if(Object.keys(map).length){ // troca o identificador inválido em todo o estado (chaves e valores)
     const walk=o=>{ if(Array.isArray(o)) return o.map(walk); if(o&&typeof o==="object"){ const r={}; for(const [k,v] of Object.entries(o)) r[map[k]??k]=walk(v); return r; } return typeof o==="string"&&o in map?map[o]:o; };
@@ -163,8 +170,26 @@ const TYPES={CLT:"CLT",Intermitente:"Intermitente",Extra:"Extra / autônomo"};
 function isRuled(e){return e.type!=="Extra";}              // regras de jornada/descanso
 function isRotated(e){return e.type==="CLT"||e.type==="Parcial"||!e.type;} // folgas semanais, domingos, gerador
 function isManual(e){return !isRotated(e);}                 // escalado à mão (extras e intermitentes)
-function dayShift(e,d){ // horário efetivo do dia (célula sobrepõe o padrão do funcionário)
-  const en=entry(e,d)||{}; const st=en.in??e.shift?.start, et=en.out??e.shift?.end, b=en.b??e.shift?.breakMin??60;
+// ---------- horário de trabalho (oficializa o horário; não muda a montagem da escala) ----------
+const INTERVALO_MIN=60;
+function jornadaPadrao(){ return C().use8h24?504:480; }
+function fmtHM(min){ min=((Math.round(min)%1440)+1440)%1440; return String(Math.floor(min/60)).padStart(2,"0")+":"+String(min%60).padStart(2,"0"); }
+function horarioEm(e,d){ let r=null; for(const h of (e.horarios||[])) if(h.desde<=d) r=h; return r; } // vigente na data
+function horarioAtual(e){ const hs=e.horarios||[]; if(!hs.length) return null; return horarioEm(e,todayIso())||hs[0]; }
+function horarioCalc(r){ // entrada + jornada + 1h de intervalo
+  if(!r) return null; const s=parseHM(r.entrada), i=parseHM(r.intervalo); const fim=s+r.jornada+INTERVALO_MIN;
+  const rel=x=>((x-s)%1440+1440)%1440; const iRel=rel(i);
+  let not=0; for(let x=0; x<r.jornada+INTERVALO_MIN; x+=5){ if(x>=iRel&&x<iRel+INTERVALO_MIN) continue; const h=((s+x)%1440+1440)%1440; if(h>=1320||h<300) not+=5; }
+  return {entrada:r.entrada, intIni:r.intervalo, intFim:fmtHM(i+INTERVALO_MIN), saida:fmtHM(fim), jornada:r.jornada, semanal:r.jornada*5, noturno:not, desde:r.desde,
+    intervaloOk: iRel>=60 && iRel+INTERVALO_MIN<=r.jornada+INTERVALO_MIN-60, antesInt:iRel, depoisInt:r.jornada-iRel};
+}
+function horarioTxt(r){ const c=horarioCalc(r); return c?c.entrada+"–"+c.saida+" (intervalo "+c.intIni+"–"+c.intFim+")":""; }
+function dayShift(e,d){ // horário efetivo do dia (célula sobrepõe o horário cadastrado do funcionário)
+  const en=entry(e,d)||{};
+  if(en.in==null&&en.out==null){ const r=d>=C().ruleStart?horarioEm(e,d):null; // horário cadastrado vale para a escala 5x2
+    if(r){ const c=horarioCalc(r); const s=parseHM(c.entrada), span=r.jornada+INTERVALO_MIN, base=diff("2026-01-01",d)*1440;
+      return {start:base+s,end:base+s+span,span,brk:INTERVALO_MIN,work:r.jornada,label:c.entrada+"–"+c.saida}; } }
+  const st=en.in??e.shift?.start, et=en.out??e.shift?.end, b=en.b??e.shift?.breakMin??60;
   const s=parseHM(st),t=parseHM(et); if(s==null||t==null) return null;
   let span=t-s; if(span<=0) span+=1440; const base=diff("2026-01-01",d)*1440;
   return {start:base+s,end:base+s+span,span,brk:+b||0,work:span-(+b||0),label:st+"–"+et};

@@ -175,7 +175,7 @@
   <!-- CADASTROS -->
   <section id="tab-cadastros" class="hidden">
     <div class="card">
-      <div class="row" style="align-items:flex-start"><h2 style="margin:0">Funcionários</h2><span class="spacer"></span><button id="addEmpBtn">+ Funcionário</button></div>
+      <div class="row" style="align-items:flex-start"><h2 style="margin:0">Funcionários</h2><span class="spacer"></span><button class="secondary sm livre" id="fichasBtn" title="Uma ficha por funcionário do turno, com campo de assinatura">Imprimir fichas de horário</button><button class="secondary sm livre" id="quadroBtn" title="Quadro com o horário de todos do turno">Quadro de horários</button><button class="secondary sm livre" id="horCsvBtn" title="Planilha com o horário de todos os funcionários, para a contabilidade">Exportar horários</button><button id="addEmpBtn">+ Funcionário</button></div>
       <p class="muted small">A primeira posição marcada é a principal. Todos seguem a escala padrão da aba Regras. Para quem saiu, marque "desligado" no cadastro: o histórico fica guardado.</p>
       <div style="overflow:auto"><table class="list" id="empTable"></table></div>
     </div>
@@ -313,6 +313,7 @@
 <script src="js/otimizador.js"></script>
 <script src="js/revisao.js"></script>
 <script src="js/telas.js"></script>
+<script src="js/horarios.js"></script>
 <script src="js/celular.js"></script>
 <script src="js/main.js"></script>
 <script type="module" src="js/nuvem.js"></script>

@@ -76,7 +76,7 @@ function celRenderFunc(tid) {
   const e = empById(ui.mEmp);
   let h = `<select id="mEmp" class="mselect">${emps.map(x => `<option value="${x.id}" ${x.id === e.id ? "selected" : ""}>${esc(x.name)}</option>`).join("")}</select>` + celPeriodo();
   const pos = (e.positions || []).map(p => posById(p)?.name).filter(Boolean).join(", ");
-  h += `<p class="small muted" style="margin:0 2px 8px">${esc(pos)} · ${e.sex === "F" ? "domingo de folga a cada " + C().sundayWeeks.F + " semanas" : "domingo de folga a cada " + C().sundayWeeks.M + " semanas"}</p>`;
+  h += `<p class="small muted" style="margin:0 2px 8px">${esc(pos)} · ${e.sex === "F" ? "domingo de folga a cada " + C().sundayWeeks.F + " semanas" : "domingo de folga a cada " + C().sundayWeeks.M + " semanas"}${horarioAtual(e) ? "<br><b>Horário:</b> " + esc(horarioTxt(horarioAtual(e))) : ""}</p>`;
   for (let k = 0; k < ui.viewWeeks; k++) {
     const w = addDays(weekStartOf(ui.viewStart), 7 * k), wd = range(w, 7), app = wd.filter(d => applicable(e, d));
     const r = app.filter(d => isRest(stat(e, d))).length, req = restsReq(w), vazia = app.length && app.every(d => stat(e, d) === "");

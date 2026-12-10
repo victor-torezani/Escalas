@@ -138,6 +138,9 @@ function init(){
   document.getElementById("aEmp").onchange=renderAlerts; document.getElementById("aSev").onchange=renderAlerts; 
   // cadastros
   document.getElementById("addEmpBtn").onclick=()=>editEmployee(null);
+  document.getElementById("fichasBtn").onclick=()=>{ const L=teamEmployees(team().id).filter(e=>horarioAtual(e)); if(!L.length){ uiAlert("Nenhum funcionário deste turno tem horário cadastrado."); return; } imprimirFichas(L); };
+  document.getElementById("quadroBtn").onclick=()=>imprimirQuadro(team().id);
+  document.getElementById("horCsvBtn").onclick=exportarHorariosCsv;
   document.getElementById("addPosBtn").onclick=()=>{state.positions.push({id:uid("p"),teamId:team().id,name:"Nova posição",short:"NOV",color:"#607d8b",demand:[0,0,0,0,0,0,0]});changed();};
   document.getElementById("posTable").onchange=e=>{const i=e.target.closest("[data-pos]");if(!i)return;const p=posById(i.dataset.pos);const f=i.dataset.f;
     if(f.startsWith("d")){p.demand=p.demand||[0,0,0,0,0,0,0];p.demand[+f.slice(1)]=Math.max(0,+i.value||0);} else p[f]=i.value; changed();};
@@ -267,6 +270,7 @@ const SO_TURNO="#grid td,#pullBtn,#lockModeBtn,#genBtn,#clearBtn,#lockBtn,#unloc
 function bloqueio(e){
   if(!window.NUVEM) return;
   const t=e.target; if(!(t instanceof Element)) return;
+  if(t.closest(".livre")) return; // impressões e exportações: liberadas para todos os níveis
   let msg=null;
   if(t.closest(SO_ADMIN)&&t.closest("button,input,select,textarea,a,label,[data-del-pos],[data-add-unit],[data-add-team],td")&&!ehEditor()) msg="Seu acesso é só de consulta.";
   else if(t.closest(SO_TURNO)&&!podeEditarTurno(ui.team)) msg="Seu acesso é só de consulta.";

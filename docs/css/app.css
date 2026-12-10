@@ -193,3 +193,19 @@ body.mobile:not(.locked) #mob{display:block;max-width:600px;margin:0 auto;paddin
 .mchip.s-AF{background:#fde8e7;color:#b91c1c}.mchip.s-X{background:#eceff3;color:#4b5563}.mchip.s-NA{background:#f3f4f6;color:#9ca3af}.mchip.s-empty{background:#fff;color:#9ca3af;border:1px dashed #d1d5db}
 .malert{margin-top:6px}
 .mfoot{text-align:center;margin-top:16px}
+
+/* horário de trabalho: linha só na impressão da escala; ficha e quadro */
+.hprint{display:none}
+#printDoc{display:none}
+#printDoc h1{font-size:18px;margin:0 0 10px} #printDoc h2{font-size:14px;margin:14px 0 6px}
+#printDoc table{border-collapse:collapse;width:100%;font-size:12px} #printDoc th,#printDoc td{border:1px solid #999;padding:5px 7px;text-align:left;vertical-align:top}
+#printDoc th{background:#f1f5f9;font-weight:600} #printDoc .fdados th{width:16%}
+#printDoc ul{font-size:12px;margin:10px 0 0 18px;padding:0} #printDoc .fdecl{margin-top:22px;font-size:12px} #printDoc .flocal{font-size:12px;margin-top:18px}
+#printDoc .fass{display:flex;gap:40px;margin-top:50px;font-size:12px} #printDoc .fass div{flex:1;border-top:1px solid #000;padding-top:4px;text-align:center} #printDoc .fass span{color:#555}
+#printDoc .ficha{page:ficha;break-after:page} #printDoc .ficha:last-child{break-after:auto}
+@media print{
+  .hprint{display:block;font-size:9px;color:#334155;font-weight:400;white-space:nowrap}
+  body.printdoc > *:not(#printDoc){display:none!important}
+  body.printdoc #printDoc{display:block}
+  @page ficha{size:A4 portrait;margin:15mm}
+}

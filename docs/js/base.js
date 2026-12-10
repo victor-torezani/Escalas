@@ -228,10 +228,32 @@ function dayShift(e,d){ // horário efetivo do dia (célula sobrepõe o horário
 function nightMin(sh){ // minutos entre 22h e 5h
   let m=0; for(let x=sh.start; x<sh.end; x+=15){ const h=((x%1440)+1440)%1440; if(h>=1320||h<300) m+=15; } return m;
 }
+// Tipos de lançamento do banco. "sinal" fixa se soma (+1) ou desconta (−1); ajuste aceita os dois.
+const BANK_TIPOS={
+  feriado:{kind:"d",sinal:1,nome:"Feriado trabalhado",curto:"feriado"},
+  folga:{kind:"d",sinal:1,nome:"Folga trabalhada (dia a mais)",curto:"folga trab."},
+  ajusteD:{kind:"d",sinal:0,nome:"Ajuste de dias",curto:"ajuste"},
+  extra:{kind:"h",sinal:1,nome:"Hora extra",curto:"extra"},
+  comp:{kind:"h",sinal:-1,nome:"Horas compensadas (saída antecipada, atraso abonado)",curto:"comp."},
+  ajusteH:{kind:"h",sinal:0,nome:"Ajuste de horas",curto:"ajuste"}};
+function bankTipo(b){ if(BANK_TIPOS[b.tipo]&&BANK_TIPOS[b.tipo].kind===(b.kind==="h"?"h":"d")) return b.tipo; // lançamentos antigos: deduz pelo motivo
+  if(b.kind==="h") return (+b.qty>0&&/extra/i.test(b.reason||""))?"extra":"ajusteH"; return /feriado/i.test(b.reason||"")?"feriado":"ajusteD"; }
 function bankSaldo(e){
-  let h=0,dd=0; for(const b of (e.bank||[])){ if(b.kind==="h") h+=+b.qty||0; else dd+=+b.qty||0; }
+  let h=0,dd=0; const por={}; for(const b of (e.bank||[])){ const q=+b.qty||0; if(b.kind==="h") h+=q; else dd+=q; const t=bankTipo(b); por[t]=(por[t]||0)+q; }
   const fcDias=Object.keys(state.schedule).filter(d=>state.schedule[d][e.id]?.s==="FC").sort(), fc=fcDias.length;
-  return {hours:h,days:dd-fc,daysGross:dd,fcUsed:fc,fcDias,temHoras:(e.bank||[]).some(b=>b.kind==="h")};
+  return {hours:h,days:dd-fc,daysGross:dd,fcUsed:fc,fcDias,por,temHoras:(e.bank||[]).some(b=>b.kind==="h")};
+}
+// Composição curta do banco, para a coluna Obs.: "1 feriado · 3 FC · 2h30 extra"
+function bankResumo(e){
+  const bs=bankSaldo(e), p=[], dias=n=>(n<0?"−":"")+Math.abs(n), hs=n=>(n<0?"−":"")+hm(Math.abs(n));
+  const pl={feriado:"feriados",folga:"folgas trab."};
+  for(const t of ["feriado","folga"]) if(bs.por[t]) p.push(dias(bs.por[t])+" "+(Math.abs(bs.por[t])===1?BANK_TIPOS[t].curto:pl[t]));
+  if(bs.fcUsed) p.push(bs.fcUsed+" FC");
+  if(bs.por.ajusteD) p.push((bs.por.ajusteD>0?"+":"")+dias(bs.por.ajusteD)+" d ajuste");
+  if(bs.por.extra) p.push(hs(bs.por.extra)+" extra");
+  if(bs.por.comp) p.push(hs(Math.abs(bs.por.comp))+" comp.");
+  if(bs.por.ajusteH) p.push((bs.por.ajusteH>0?"+":"")+hs(bs.por.ajusteH)+" ajuste");
+  return p.join(" · ");
 }
 // Saldo do banco em texto curto: só mostra o que existe. As folgas "FC" marcadas na escala descontam dias.
 function bankTxt(e){
@@ -239,7 +261,7 @@ function bankTxt(e){
   const p=[]; if(bs.temHoras) p.push(hmSigned(bs.hours));
   if(bs.daysGross||bs.fcUsed) p.push((bs.days>0?"+":bs.days<0?"−":"")+Math.abs(bs.days)+(Math.abs(bs.days)===1?" dia":" dias"));
   const tip=(bs.daysGross?"Dias lançados: "+(bs.daysGross>0?"+":"")+bs.daysGross+". ":"")+(bs.fcUsed?"Folgas compensatórias (FC) marcadas na escala, cada uma desconta 1 dia: "+bs.fcDias.map(brFull).join(", "):"");
-  return `<span title="${esc(tip)}">${p.join(" · ")}</span>`+(bs.fcUsed?`<br><span class="muted">${bs.fcUsed} FC na escala</span>`:"");
+  return `<span title="${esc(tip)}">${p.join(" · ")}</span>`;
 }
 function hmSigned(min){return (min<0?"−":"+")+hm(Math.abs(min));}
 function weeklyLimitFor(e,ws){ return e.type==="Parcial"?Math.round((+e.partialHours||30)*60):weeklyLimit(ws); }

@@ -271,7 +271,7 @@ function renderCad(){
     <td>${(e.positions||[]).map((p,i)=>{const P=posById(p);return P?`<span class="chip" style="background:${P.color}22;color:${P.color}">${esc(P.name)}${i===0?" ★":""}</span>`:"";}).join("")}</td>
     <td class="small">${(()=>{ const r=horarioAtual(e); if(!r) return isRotated(e)?'<span class="badge b-warn">sem horário</span>':'<span class="muted">—</span>'; const c=horarioCalc(r); return `${c.entrada}–${c.saida}<br><span class="muted">int. ${c.intIni}–${c.intFim}</span>`+(fichaPendente(e)?'<br><span class="badge b-warn">ficha pendente</span>':""); })()}</td>
     <td class="small">${bankTxt(e)}</td>
-    <td class="small muted" style="max-width:260px">${esc(e.notes||"")}</td><td><button class="secondary sm" data-edit-emp="${e.id}">Editar</button></td></tr>`; };
+    <td class="small muted" style="max-width:260px">${(()=>{ const r=bankResumo(e); return (r?`<span title="Composição do banco">Banco: ${esc(r)}</span>`:"")+(r&&e.notes?"<br>":"")+esc(e.notes||""); })()}</td><td><button class="secondary sm" data-edit-emp="${e.id}">Editar</button></td></tr>`; };
   const head='<thead><tr><th>Nome</th><th>Sexo</th><th>Tipo</th><th>Posições (★ principal)</th><th>Horário</th><th>Banco</th><th>Obs.</th><th></th></tr></thead>';
   const act=teamEmployees(tid,true).filter(e=>e.active!==false), off=teamEmployees(tid,true).filter(e=>e.active===false);
   document.getElementById("empTable").innerHTML=head+'<tbody>'+`<tr class="sep"><td colspan="8">Ativos (${act.length})</td></tr>`+act.map(row).join("")+`<tr class="sep"><td colspan="8">Desligados (${off.length}) — mantidos para registro; não entram nas regras nem no gerador</td></tr>`+(off.map(row).join("")||'<tr><td colspan="8" class="muted small">Nenhum.</td></tr>')+'</tbody>';
@@ -395,15 +395,15 @@ function editEmployee(id){
    <div id="hResumo" class="small" style="margin-top:4px"></div>
    <div id="hHist" class="small" style="margin-top:4px"></div>
    <h3>Banco de dias e horas</h3>
-   <div class="small muted">Lance horas ou dias a mais (positivo) ou a menos (negativo): feriado trabalhado, hora extra a compensar, saída antecipada etc. Folgas "FC" marcadas na escala são descontadas automaticamente do saldo de dias.</div>
-   <div class="row small" style="margin:6px 0"><input type="date" id="bDate"><select id="bKind"><option value="h">Horas</option><option value="d">Dias</option></select><input type="text" inputmode="decimal" id="bQty" placeholder="ex.: 2 ou -1,5" style="width:110px"><input id="bReason" placeholder="Motivo" style="flex:1;min-width:140px"><button class="sm" id="bAdd" type="button">Lançar</button></div>
+   <div class="small muted">Escolha o tipo e informe a quantidade. Feriado, folga trabalhada e hora extra somam; horas compensadas descontam; ajuste aceita + ou −. Cada folga "FC" marcada na escala desconta 1 dia automaticamente.</div>
+   <div class="row small" style="margin:6px 0"><input type="date" id="bDate"><select id="bTipo">${Object.entries(BANK_TIPOS).map(([k,t])=>`<option value="${k}">${t.nome} (${t.kind==="h"?"horas":"dias"})</option>`).join("")}</select><input type="text" inputmode="decimal" id="bQty" placeholder="ex.: 2 ou 1,5" style="width:110px"><input id="bReason" placeholder="Motivo" style="flex:1;min-width:140px"><button class="sm" id="bAdd" type="button">Lançar</button></div>
    <div id="bList"></div>
    <label class="f" style="margin-top:8px">Observações<textarea id="mNotes" rows="2">${esc(e.notes||"")}</textarea></label>
    <div class="row" style="margin-top:14px">${isNew?"":'<button class="danger" id="mDel">Excluir</button><button class="secondary" id="mFicha" type="button">Imprimir ficha de horário</button>'}<span class="spacer"></span><button class="secondary" id="mCancel">Cancelar</button><button id="mSave">Salvar</button></div>
   </div></div>`;
   const $=s=>host.querySelector(s);
   const drawBank=()=>{ const tmp=Object.assign({},e); const bs=bankSaldo(tmp);
-    $("#bList").innerHTML=(e.bank.length?'<table class="list"><thead><tr><th>Data</th><th>Tipo</th><th>Qtd.</th><th>Motivo</th><th></th></tr></thead><tbody>'+[...e.bank].sort((a,b)=>(a.date||"").localeCompare(b.date||"")).map(b=>`<tr><td>${brFull(b.date)||"—"}</td><td>${b.kind==="h"?"Horas":"Dias"}</td><td>${b.kind==="h"?hmSigned(b.qty):(b.qty>0?"+":"")+b.qty}</td><td>${esc(b.reason||"")}</td><td><a href="#" data-bdel="${b.id}">✕</a></td></tr>`).join("")+'</tbody></table>':'<span class="muted small">Nenhum lançamento.</span>')+
+    $("#bList").innerHTML=(e.bank.length?'<table class="list"><thead><tr><th>Data</th><th>Tipo</th><th>Qtd.</th><th>Motivo</th><th></th></tr></thead><tbody>'+[...e.bank].sort((a,b)=>(a.date||"").localeCompare(b.date||"")).map(b=>`<tr><td>${brFull(b.date)||"—"}</td><td>${esc(BANK_TIPOS[bankTipo(b)].nome)}</td><td>${b.kind==="h"?hmSigned(b.qty):(b.qty>0?"+":"")+b.qty}</td><td>${esc(b.reason||"")}</td><td><a href="#" data-bdel="${b.id}">✕</a></td></tr>`).join("")+'</tbody></table>':'<span class="muted small">Nenhum lançamento.</span>')+
       `<div class="row small" style="margin-top:6px"><b>Saldo:</b> horas ${hmSigned(bs.hours)} · dias ${bs.days>0?"+":""}${bs.days} <span class="muted">(${bs.daysGross} lançados − ${bs.fcUsed} FC na escala${bs.fcUsed?": "+bs.fcDias.map(br).join(", "):""})</span></div>`; };
   // horário de trabalho
   e.horarios=limpaHorarios(e.horarios);
@@ -440,8 +440,9 @@ function editEmployee(id){
     if(!horarioAtual(tmp)){ uiAlert("Cadastre o horário de trabalho antes de imprimir a ficha."); return; } imprimirFichas([tmp]); };
   enhanceDates(host);
   drawBank(); drawHor();
-  $("#bAdd").onclick=()=>{ const q=parseFloat(String($("#bQty").value).replace(",",".")); if(!q){uiAlert("Informe a quantidade (positiva ou negativa).");return;}
-    const k=$("#bKind").value; e.bank.push({id:uid("b"),date:$("#bDate").value,kind:k,qty:k==="h"?Math.round(q*60):q,reason:$("#bReason").value}); $("#bQty").value="";$("#bReason").value=""; drawBank(); };
+  $("#bAdd").onclick=()=>{ let q=parseFloat(String($("#bQty").value).replace(",",".")); if(!q){uiAlert("Informe a quantidade.");return;}
+    const tp=$("#bTipo").value, t=BANK_TIPOS[tp]; if(t.sinal) q=Math.abs(q)*t.sinal; // o tipo define se soma ou desconta (ajuste usa o sinal digitado)
+    e.bank.push({id:uid("b"),date:$("#bDate").value,kind:t.kind,tipo:tp,qty:t.kind==="h"?Math.round(q*60):q,reason:limpaTxt($("#bReason").value)}); $("#bQty").value="";$("#bReason").value=""; drawBank(); };
   $("#bList").onclick=ev=>{const a=ev.target.closest("[data-bdel]");if(!a)return;ev.preventDefault();e.bank=e.bank.filter(b=>b.id!==a.dataset.bdel);drawBank();};
   $("#mCancel").onclick=()=>host.innerHTML="";
   if($("#mDel")) $("#mDel").onclick=async ()=>{ if(!(await uiConfirm("Excluir "+e.name+" e toda a escala dele? Para quem saiu da empresa, prefira marcar desligado e manter o registro."))) return;

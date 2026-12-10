@@ -165,6 +165,13 @@ function init(){
   // regras
   const cfgMap={cStart:v=>C().ruleStart=v,cWeekMode:v=>C().weekMode=v,cRests:v=>C().restsPerWeek=+v,cPreRests:v=>C().preRestsPerWeek=+v,cMaxConsec:v=>C().maxConsecutive=+v,
     cSunM:v=>C().sundayWeeks.M=+v,cSunF:v=>C().sundayWeeks.F=+v,cConsec:v=>C().consecutiveOffs=v,cClosedRest:v=>C().closedCountsAsRest=v==="1",c8h24:v=>C().use8h24=v==="1",cAvisoHor:v=>C().avisarHorario=v==="1"};
+  // horário padrão de cada turno (aba Regras)
+  document.getElementById("hTurnos").addEventListener("change",ev=>{ const i=ev.target.closest("[data-ht]"); if(!i) return;
+    const tid=i.dataset.ht, ht=C().horarioTurno=C().horarioTurno||{}, p=ht[tid]||{}; p[i.dataset.hk]=i.value;
+    if(p.entrada&&!p.intervalo){ const s=parseHM(p.entrada); if(s!=null) p.intervalo=fmtHM(s+240); }
+    if(p.entrada&&p.intervalo) ht[tid]={entrada:p.entrada,intervalo:p.intervalo}; else ht[tid]=p;
+    C().horarioTurno=limpaHorarioTurno(ht); if(p.entrada&&p.intervalo) changed(); else renderRules(); });
+  document.getElementById("hTurnos").addEventListener("click",ev=>{ const a=ev.target.closest("[data-htdel]"); if(!a) return; ev.preventDefault(); delete C().horarioTurno[a.dataset.htdel]; changed(); });
   for(const [id,fn] of Object.entries(cfgMap)) document.getElementById(id).onchange=e=>{if(e.target.value==="")return;fn(e.target.value);changed();};
   if(document.getElementById("resetBtn")) document.getElementById("resetBtn").onclick=async ()=>{if(!(await uiConfirm("Apagar todos os dados deste navegador e voltar aos dados iniciais? Exporte antes se quiser guardar.")))return;try{localStorage.removeItem(STORAGE_KEY);}catch(e){} state=defaults(SEED?clone(SEED):{});ui.team=state.teams[0].id;populateTeams();changed();};
   // gerar

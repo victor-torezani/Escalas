@@ -300,6 +300,12 @@ function renderRules(){
   const set=(id,v)=>document.getElementById(id).value=v;
   set("cStart",c.ruleStart);set("cWeekMode",c.weekMode);set("cRests",c.restsPerWeek);set("cPreRests",c.preRestsPerWeek);set("cMaxConsec",c.maxConsecutive);
   set("cSunM",c.sundayWeeks.M);set("cSunF",c.sundayWeeks.F);set("cConsec",c.consecutiveOffs);set("cClosedRest",c.closedCountsAsRest?"1":"0");set("c8h24",c.use8h24?"1":"0");set("cAvisoHor",c.avisarHorario?"1":"0");
+  { const ht=c.horarioTurno||{}; // horário padrão de cada turno
+    document.getElementById("hTurnos").innerHTML=`<b>Horário padrão de cada turno</b> <span class="small muted">(opcional) usado só para conferir as 11h entre jornadas e a jornada de quem ainda não tem horário cadastrado ou é puxado para outro turno. Não vale como horário oficial: o funcionário assina o horário cadastrado na ficha dele.</span>
+      <table class="list" style="margin-top:4px"><thead><tr><th>Turno</th><th>Entrada</th><th>Início do intervalo</th><th>Saída calculada</th><th></th></tr></thead><tbody>`+
+      state.teams.map(t=>{ const p=ht[t.id], cc=p?horarioCalc({desde:c.ruleStart,entrada:p.entrada,intervalo:p.intervalo,jornada:jornadaPadrao()}):null;
+        return `<tr><td>${esc(teamLabel(t))}</td><td><input type="time" data-ht="${esc(t.id)}" data-hk="entrada" value="${p?.entrada||""}"></td><td><input type="time" data-ht="${esc(t.id)}" data-hk="intervalo" value="${p?.intervalo||""}"></td>
+          <td>${cc?(cc.intervaloOk?cc.saida:'<span class="badge b-warn">intervalo fora da jornada</span>'):'<span class="muted">—</span>'}</td><td>${p?`<a href="#" data-htdel="${esc(t.id)}">limpar</a>`:""}</td></tr>`; }).join("")+`</tbody></table>`; }
   if(document.getElementById("savedInfo")) document.getElementById("savedInfo").textContent=NUVEM_ON?"Os dados ficam no banco de dados (Firebase), compartilhados entre os usuários.":state.savedAt?"Último salvamento neste navegador: "+new Date(state.savedAt).toLocaleString("pt-BR"):"";
 }
 
@@ -375,6 +381,7 @@ function editEmployee(id){
     <label class="f">Vale a partir de<input type="date" id="hDesde"></label>
     <label class="f">Ficha assinada pelo funcionário em<input type="date" id="hCiencia"></label>
    </div>
+   ${C().horarioTurno?.[e.teamId]?`<button type="button" class="secondary sm" id="hPadrao">Usar o horário padrão do turno (${esc(C().horarioTurno[e.teamId].entrada)})</button>`:""}
    <div id="hResumo" class="small" style="margin-top:4px"></div>
    <div id="hHist" class="small" style="margin-top:4px"></div>
    <h3>Banco de dias e horas</h3>
@@ -408,7 +415,8 @@ function editEmployee(id){
     $("#hHist").innerHTML=hs.length?'<b>Histórico</b> <span class="muted">(para corrigir um erro de digitação, mantenha a mesma data de vigência)</span><table class="list"><thead><tr><th>Vale a partir de</th><th>Horário</th><th>Jornada</th><th>Ficha</th><th></th></tr></thead><tbody>'+
       hs.map(h=>`<tr><td>${brFull(h.desde)}</td><td>${esc(horarioTxt(h))}</td><td>${hm(h.jornada)}</td><td>${h.ciencia?"assinada em "+brFull(h.ciencia):'<span class="badge b-warn">ficha pendente</span>'}</td><td><a href="#" data-hdel="${esc(h.desde)}" title="Remover este horário">✕</a></td></tr>`).join("")+'</tbody></table>':'<span class="muted">Nenhum horário cadastrado ainda.</span>'; };
   $("#hEnt").addEventListener("input",()=>{ const s=parseHM($("#hEnt").value); if(s!=null&&!$("#hInt").value) $("#hInt").value=fmtHM(s+240); mudouHorario(); drawHor(); });
-  $("#hInt").addEventListener("input",()=>{ mudouHorario(); drawHor(); }); $("#hDesde").addEventListener("change",drawHor); $("#hCiencia").addEventListener("change",()=>{ avisoCiencia=false; drawHor(); });
+  $("#hInt").addEventListener("input",()=>{ mudouHorario(); drawHor(); });
+  if($("#hPadrao")) $("#hPadrao").onclick=()=>{ const p=C().horarioTurno?.[$("#mTeam")?.value||e.teamId]||C().horarioTurno?.[e.teamId]; if(!p) return; $("#hEnt").value=p.entrada; $("#hInt").value=p.intervalo; mudouHorario(); drawHor(); }; $("#hDesde").addEventListener("change",drawHor); $("#hCiencia").addEventListener("change",()=>{ avisoCiencia=false; drawHor(); });
   $("#hHist").onclick=ev=>{ const a=ev.target.closest("[data-hdel]"); if(!a) return; ev.preventDefault(); e.horarios=e.horarios.filter(h=>h.desde!==a.dataset.hdel); drawHor(); };
   const aplicaHorario=()=>{ const r=novoHorario(); if(!r.entrada&&!r.intervalo) return true;
     if(!r.entrada||!r.intervalo||!r.desde){ uiAlert("Horário de trabalho: informe entrada, início do intervalo e a data a partir da qual vale."); return false; }

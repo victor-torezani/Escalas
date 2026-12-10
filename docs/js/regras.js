@@ -77,11 +77,11 @@ function computeIssues(tid){
     if(C().avisarHorario){ if(rot&&!(e.horarios||[]).length&&days.some(d=>d>=start&&applicable(e,d))) add("aviso",e,"cadastro","Sem horário de trabalho cadastrado (Cadastros → Funcionários → Editar).",[]);
     { const p=fichaPendente(e); if(p) add("aviso",e,"cadastro","Horário que vale a partir de "+brFull(p.desde)+" ("+horarioTxt(p)+") sem ficha assinada pelo funcionário.",[]); } }
     // 4b) dias seguidos em turnos diferentes (puxado para outro turno)
+    // Noite num dia e outro turno no dia seguinte: risco de menos de 11h entre jornadas. Se os dois horários são conhecidos
+    // (do funcionário ou padrão do turno), a conta exata das 11h acima já confere; senão, fica este aviso. Dia → Noite sobra folga: sem aviso.
     for(let i=1;i<days.length;i++){ const a=days[i-1],b=days[i]; if(S(a)==="T"&&S(b)==="T"&&whereWorks(e,a)!==whereWorks(e,b)&&b>=start){
       const ta=state.teams.find(x=>x.id===whereWorks(e,a)), tb=state.teams.find(x=>x.id===whereWorks(e,b));
-      // Noite num dia e outro turno no dia seguinte: risco real de menos de 11h entre jornadas (vale com ou sem horário cadastrado)
-      if(ehNoite(ta)&&!ehNoite(tb)) add("aviso",e,"troca","Noite em "+br(a)+" ("+teamLabel(ta)+") e "+teamLabel(tb)+" em "+br(b)+": risco de menos de 11h entre jornadas. Confira a saída da noite e a entrada do dia seguinte.",[a,b]);
-      else add("info",e,"troca","Trabalha em "+teamLabel(ta)+" em "+br(a)+" e em "+teamLabel(tb)+" em "+br(b)+": confira as 11h entre jornadas.",[b]); } }
+      if(ehNoite(ta)&&!ehNoite(tb)&&!(dayShift(e,a)&&dayShift(e,b))) add("aviso",e,"troca","Noite em "+br(a)+" ("+teamLabel(ta)+") e "+teamLabel(tb)+" em "+br(b)+": risco de menos de 11h entre jornadas. Confira a saída da noite e a entrada do dia seguinte.",[a,b]); } }
     // 5) posição fora do cadastro, feriado trabalhado, dias vazios
     const blanks=[];
     for(const d of days){ const s=S(d), en=entry(e,d);

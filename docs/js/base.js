@@ -65,6 +65,9 @@ function limpaHorarios(h){ // [{desde,entrada,intervalo,jornada,ciencia?}] em or
     .map(r=>{ const o={desde:r.desde,entrada:r.entrada,intervalo:r.intervalo,jornada:r.jornada}; if(SAFE_DATE.test(r.ciencia||"")) o.ciencia=r.ciencia; return o; })
     .sort((a,b)=>a.desde.localeCompare(b.desde)).slice(-60);
 }
+function limpaHorarioTurno(h){ // {turno: {entrada, intervalo}} — horário padrão de cada turno
+  const o={}; if(h&&typeof h==="object") for(const [k,v] of Object.entries(h)) if(SAFE_ID.test(k)&&v&&SAFE_HM.test(v.entrada)&&SAFE_HM.test(v.intervalo)) o[k]={entrada:v.entrada,intervalo:v.intervalo};
+  return o; }
 function sanitizeState(s){
   const map={}; let n=0;
   for(const k of ["companies","units","teams","positions","employees"]) for(const x of (s[k]||[])){
@@ -84,6 +87,7 @@ function sanitizeState(s){
 }
 function defaults(s){
   s.config=Object.assign({ruleStart:"2026-12-16",weekMode:"mon",maxConsecutive:5,sundayWeeks:{M:4,F:2},restsPerWeek:2,preRestsPerWeek:1,use8h24:false,avisarHorario:false,closedCountsAsRest:true,consecutiveOffs:"prefer",companyName:""},s.config||{});
+  s.config.horarioTurno=limpaHorarioTurno(s.config.horarioTurno);
   delete s.config.unknownSexAs; s.config.sundayWeeks=Object.assign({M:4,F:2},s.config.sundayWeeks||{});
   for(const k of ["teams","positions","employees"]) if(!Array.isArray(s[k])) s[k]=[];
   if(!s.schedule||typeof s.schedule!=="object") s.schedule={};
@@ -198,10 +202,11 @@ function fichaPendente(e){ // horário vigente ou futuro ainda sem a assinatura 
 function horarioTxt(r){ const c=horarioCalc(r); return c?c.entrada+"–"+c.saida+" (intervalo "+c.intIni+"–"+c.intFim+")":""; }
 function dayShift(e,d){ // horário efetivo do dia (célula sobrepõe o horário cadastrado do funcionário)
   const en=entry(e,d)||{};
-  if(en.in==null&&en.out==null){ // horário cadastrado vale para a escala 5x2 e só no próprio turno (puxado para outro turno: horário desconhecido)
-    const r=d>=C().ruleStart&&whereWorks(e,d)===e.teamId?horarioEm(e,d):null;
+  if(en.in==null&&en.out==null&&d>=C().ruleStart){ // escala 5x2: horário do funcionário no próprio turno; senão, o padrão do turno onde trabalha
+    const tid=whereWorks(e,d); let r=tid===e.teamId?horarioEm(e,d):null, padrao=false;
+    if(!r){ const p=C().horarioTurno?.[tid]; if(p){ r={desde:d,entrada:p.entrada,intervalo:p.intervalo,jornada:jornadaPadrao()}; padrao=true; } }
     if(r){ const c=horarioCalc(r); const s=parseHM(c.entrada), span=c.span, base=diff("2026-01-01",d)*1440;
-      return {start:base+s,end:base+s+span,span,brk:INTERVALO_MIN,work:r.jornada,label:c.entrada+"–"+c.saida}; } } // work = jornada contada (com hora noturna reduzida)
+      return {start:base+s,end:base+s+span,span,brk:INTERVALO_MIN,work:r.jornada,label:c.entrada+"–"+c.saida+(padrao?" (padrão do turno)":""),padrao}; } } // work = jornada contada (com hora noturna reduzida)
   const st=en.in??e.shift?.start, et=en.out??e.shift?.end, b=en.b??e.shift?.breakMin??60;
   const s=parseHM(st),t=parseHM(et); if(s==null||t==null) return null;
   let span=t-s; if(span<=0) span+=1440; const base=diff("2026-01-01",d)*1440;

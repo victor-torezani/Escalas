@@ -83,7 +83,7 @@ function sanitizeState(s){
   return s;
 }
 function defaults(s){
-  s.config=Object.assign({ruleStart:"2026-12-16",weekMode:"mon",maxConsecutive:5,sundayWeeks:{M:4,F:2},restsPerWeek:2,preRestsPerWeek:1,use8h24:false,closedCountsAsRest:true,consecutiveOffs:"prefer",companyName:""},s.config||{});
+  s.config=Object.assign({ruleStart:"2026-12-16",weekMode:"mon",maxConsecutive:5,sundayWeeks:{M:4,F:2},restsPerWeek:2,preRestsPerWeek:1,use8h24:false,avisarHorario:false,closedCountsAsRest:true,consecutiveOffs:"prefer",companyName:""},s.config||{});
   delete s.config.unknownSexAs; s.config.sundayWeeks=Object.assign({M:4,F:2},s.config.sundayWeeks||{});
   for(const k of ["teams","positions","employees"]) if(!Array.isArray(s[k])) s[k]=[];
   if(!s.schedule||typeof s.schedule!=="object") s.schedule={};

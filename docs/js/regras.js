@@ -74,8 +74,8 @@ function computeIssues(tid){
       }
       if(e.type==="Parcial"&&!(+e.partialHours)) add("aviso",e,"cadastro","Tempo parcial sem horas semanais contratadas: usando 30h.",[]);
     }
-    if(rot&&!(e.horarios||[]).length&&days.some(d=>d>=start&&applicable(e,d))) add("aviso",e,"cadastro","Sem horário de trabalho cadastrado (Cadastros → Funcionários → Editar).",[]);
-    { const p=fichaPendente(e); if(p) add("aviso",e,"cadastro","Horário que vale a partir de "+brFull(p.desde)+" ("+horarioTxt(p)+") sem ficha assinada pelo funcionário.",[]); }
+    if(C().avisarHorario){ if(rot&&!(e.horarios||[]).length&&days.some(d=>d>=start&&applicable(e,d))) add("aviso",e,"cadastro","Sem horário de trabalho cadastrado (Cadastros → Funcionários → Editar).",[]);
+    { const p=fichaPendente(e); if(p) add("aviso",e,"cadastro","Horário que vale a partir de "+brFull(p.desde)+" ("+horarioTxt(p)+") sem ficha assinada pelo funcionário.",[]); } }
     // 4b) dias seguidos em turnos diferentes (puxado para outro turno)
     for(let i=1;i<days.length;i++){ const a=days[i-1],b=days[i]; if(S(a)==="T"&&S(b)==="T"&&whereWorks(e,a)!==whereWorks(e,b)&&b>=start){
       const ta=state.teams.find(x=>x.id===whereWorks(e,a)), tb=state.teams.find(x=>x.id===whereWorks(e,b));

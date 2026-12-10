@@ -12,7 +12,7 @@ const cadastro = () => ({
   companies: [{ id: "c1", name: "Empresa Teste" }],
   units: [{ id: UA, companyId: "c1", name: "Unidade A" }, { id: UB, companyId: "c1", name: "Unidade B" }],
   teams: [{ id: "a-dia", unitId: UA, name: "Dia" }, { id: "b-dia", unitId: UB, name: "Dia" }],
-  positions: [], employees: [{ id: "f1", name: "Fulano Teste", teamId: "a-dia" }],
+  positions: [], employees: { f1: { id: "f1", name: "Fulano Teste", teamId: "a-dia", ordem: 0 } },
   teamUnit: { "a-dia": UA, "b-dia": UB }, config: {},
 });
 const escala = (email, teamId = "a-dia", unitId = UA, mes = "2027-01", extra = {}) => ({
@@ -181,7 +181,7 @@ test("ninguém apaga escala nem cadastro pelo site (nem o administrador)", async
 test("cadastro com campo fora da lista ou com funcionários demais é rejeitado", async () => {
   const db = como("gerente.a@teste.com"), c = { atualizadoPor: "gerente.a@teste.com", atualizadoEm: serverTimestamp() };
   await assertFails(setDoc(doc(db, "cadastro/principal"), { ...cadastro(), ...c, campoEstranho: 1 }));
-  await assertFails(setDoc(doc(db, "cadastro/principal"), { ...cadastro(), ...c, employees: Array.from({ length: 1001 }, (_, i) => ({ id: "f" + i })) }));
+  await assertFails(setDoc(doc(db, "cadastro/principal"), { ...cadastro(), ...c, employees: Object.fromEntries(Array.from({ length: 1001 }, (_, i) => ["f" + i, { id: "f" + i }])) }));
 });
 test("nomes com < > \" ` são rejeitados (acesso e autor da alteração)", async () => {
   const db = como("admin@teste.com");
@@ -271,5 +271,6 @@ test("cadastro: aceita funcionários em mapa e grava um funcionário sem mexer n
   if (dados.employees.f1.name !== "Fulano Novo" || dados.employees.f2.name !== "Beltrano Novo") throw new Error("uma alteração foi perdida");
   await assertFails(updateDoc(doc(como("consulta@teste.com"), "cadastro/principal"), new FieldPath("employees", "f1"), { id: "f1" }, "atualizadoPor", "consulta@teste.com", "atualizadoEm", serverTimestamp()));
   await assertFails(updateDoc(doc(db, "cadastro/principal"), "employees", "texto", "atualizadoPor", "gerente.a@teste.com", "atualizadoEm", serverTimestamp()));
+  await assertFails(updateDoc(doc(db, "cadastro/principal"), "employees", [{ id: "f1" }], "atualizadoPor", "gerente.a@teste.com", "atualizadoEm", serverTimestamp())); // formato antigo (lista)
   await assertFails(setDoc(doc(db, "cadastro/principal"), { ...cadastro(), employees: Object.fromEntries(Array.from({ length: 1001 }, (_, i) => ["f" + i, { id: "f" + i }])) }));
 });

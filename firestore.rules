@@ -43,8 +43,8 @@ service cloud.firestore {
         && request.resource.data.keys().hasOnly(['app', 'version', 'config', 'companies', 'units', 'teams', 'positions',
              'employees', 'calendar', 'demandOverrides', 'scheduleRev', 'teamUnit', 'atualizadoPor', 'atualizadoPorNome', 'atualizadoEm'])
         && request.resource.data.teamUnit is map
-        // funcionários: mapa {id: dados}, gravado funcionário a funcionário. A lista é o formato antigo, aceita só durante a conversão.
-        && (request.resource.data.employees is map || request.resource.data.employees is list) && request.resource.data.employees.size() <= 1000
+        // funcionários: mapa {id: dados}, gravado funcionário a funcionário (o formato antigo, em lista, não é mais aceito)
+        && request.resource.data.employees is map && request.resource.data.employees.size() <= 1000
         && request.resource.data.teams is list && request.resource.data.teams.size() <= 100
         && (!('positions' in request.resource.data) || (request.resource.data.positions is list && request.resource.data.positions.size() <= 500))
         && (!('units' in request.resource.data) || (request.resource.data.units is list && request.resource.data.units.size() <= 50))
